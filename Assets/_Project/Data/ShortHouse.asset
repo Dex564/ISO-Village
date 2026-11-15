@@ -13,13 +13,9 @@ MonoBehaviour:
   m_Name: ShortHouse
   m_EditorClassIdentifier: Assembly-CSharp::BuildingData
   buildingNameID: ShortHouse
-  buildingName: "\u041D\u0438\u0437\u043A\u0438\u0439 \u0434\u043E\u043C\u0438\u043A"
+  buildingName: "\u0417\u0434\u0430\u043D\u0438\u0435"
   buildingPrefab: {fileID: 4009902542816301566, guid: 515edb4468b52384b874682e0bd3ba08, type: 3}
-<<<<<<< HEAD
-  footprint: {x: 2, y: 4}
-=======
-  footprint: {x: 3, y: 2}
->>>>>>> 3465b9a19831900ca26d5e16cd1af95d5fcea7a8
-  coins: 5
-  wood: 25
-  stone: 30
+  footprint: {x: 2, y: 2}
+  coins: 0
+  wood: 0
+  stone: 0

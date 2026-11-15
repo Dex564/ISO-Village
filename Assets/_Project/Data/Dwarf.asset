@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e6994ede7bacae846929be91a2c0234f, type: 3}
   m_Name: Dwarf
   m_EditorClassIdentifier: Assembly-CSharp::RaceData
-  raceName: "\u0427\u0435\u043B\u043E\u0432\u0435\u043A"
+  raceName: "\u0414\u0432\u043E\u0440\u0444"
   moveSpeed: 1.5
   skills:
   - skill: 0
