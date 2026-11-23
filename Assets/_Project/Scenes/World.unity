@@ -388,6 +388,7 @@ GameObject:
   - component: {fileID: 283454180}
   - component: {fileID: 283454185}
   - component: {fileID: 283454186}
+  - component: {fileID: 283454187}
   m_Layer: 0
   m_Name: Colony
   m_TagString: Untagged
@@ -512,6 +513,18 @@ MonoBehaviour:
   fontSize: 20
   font: {fileID: 12800000, guid: e3265ab4bf004d28a9537516768c1c75, type: 3}
   refreshInterval: 0.2
+--- !u!114 &283454187
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 283454179}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 395ce89a842223b47b795fc67c35b94a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelUpNotifier
 --- !u!1 &406059569
 GameObject:
   m_ObjectHideFlags: 0

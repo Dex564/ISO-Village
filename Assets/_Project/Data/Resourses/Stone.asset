@@ -20,5 +20,6 @@ MonoBehaviour:
   requiredSkillLevel: 1
   baseWorkSeconds: 1.5
   minWorkSeconds: 0.05
+  xpPerAction: 10
   minPool: 4
   maxPool: 80

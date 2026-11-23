@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -96,6 +97,9 @@ public class Settler : MonoBehaviour
 
     private Vector2 facing = new Vector2(0f, -1f);
 
+    /// <summary> Уведомление о повышении уровня поселенца </summary>
+    public event Action<Settler, WorkSkill, int> OnSkillLevelUp;
+
     // ---------- Умения ----------
 
     /// <summary>Потолок уровня навыка для этого поселенца (задаёт раса).</summary>
@@ -125,7 +129,8 @@ public class Settler : MonoBehaviour
 
         if (skills.AddXp(resource.skill, xp, GetMaxLevel(resource.skill)))
         {
-            Debug.Log($"{DisplayName}: навык «{resource.skill.DisplayName()}» повышен до {skills.GetLevel(resource.skill)} уровня.");
+            int newLevel = skills.GetLevel(resource.skill);
+            OnSkillLevelUp?.Invoke(this, resource.skill, newLevel);
         }
     }
 
