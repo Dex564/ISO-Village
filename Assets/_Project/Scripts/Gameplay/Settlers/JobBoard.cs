@@ -90,8 +90,7 @@ public class JobBoard : MonoBehaviour
         if (candidates.Count == 0) return false;
 
         Vector2Int from = settler.CellPos;
-        candidates.Sort((a, b) =>
-            (a.CellPos - from).sqrMagnitude.CompareTo((b.CellPos - from).sqrMagnitude));
+        candidates.Sort((a, b) => (a.CellPos - from).sqrMagnitude.CompareTo((b.CellPos - from).sqrMagnitude)); // ближайший
 
         int checks = Mathf.Min(maxPathChecks, candidates.Count);
         for (int i = 0; i < checks; i++)
