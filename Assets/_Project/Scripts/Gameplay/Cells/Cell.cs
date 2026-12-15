@@ -10,7 +10,7 @@ public class Cell
 {
     public readonly Vector2Int Pos;
     public TerrainType Terrain;
-    public int GroundVariant;      // какой из тайлов, нужно только для отрисовки
+    public int GroundVariant;
     public GameObject Occupant;
 
     public Cell(Vector2Int pos, TerrainType terrain, int groundVariant)

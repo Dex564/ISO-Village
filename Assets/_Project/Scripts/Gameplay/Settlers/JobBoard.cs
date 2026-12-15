@@ -1,11 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Доска задач: список ресурсов, помеченных игроком к добыче.
-/// Свободный поселенец спрашивает у доски, чем заняться (TryClaim), и получает ближайший
-/// подходящий ему ресурс, до которого можно дойти.
-/// </summary>
 public class JobBoard : MonoBehaviour
 {
     public static JobBoard Instance { get; private set; }
@@ -47,7 +42,6 @@ public class JobBoard : MonoBehaviour
         node.SetDesignated(false);
     }
 
-    /// <summary>Убрать из списка без смены внешнего вида (ресурс исчерпан).</summary>
     public void Remove(ResourceNode node)
     {
         designated.Remove(node);
@@ -58,10 +52,6 @@ public class JobBoard : MonoBehaviour
         if (node != null && node.ClaimedBy == settler) node.ClaimedBy = null;
     }
 
-    /// <summary>
-    /// Подбирает поселенцу работу. Возвращает ближайший подходящий по навыку и достижимый ресурс
-    /// и путь к клетке рядом с ним. Ресурс помечается занятым этим поселенцем.
-    /// </summary>
     public bool TryClaim(Settler settler, out ResourceNode claimed, out List<Vector2Int> path)
     {
         claimed = null;
@@ -80,9 +70,9 @@ public class JobBoard : MonoBehaviour
                 continue;
             }
 
-            if (n.ClaimedBy != null) continue;                    // уже кто-то работает
-            if (Time.time < n.NextPathAttemptTime) continue;      // недавно не нашли путь
-            if (!settler.CanWork(n.Data)) continue;               // не подходит по навыку
+            if (n.ClaimedBy != null) continue;
+            if (Time.time < n.NextPathAttemptTime) continue;
+            if (!settler.CanWork(n.Data)) continue;
 
             candidates.Add(n);
         }
@@ -90,7 +80,7 @@ public class JobBoard : MonoBehaviour
         if (candidates.Count == 0) return false;
 
         Vector2Int from = settler.CellPos;
-        candidates.Sort((a, b) => (a.CellPos - from).sqrMagnitude.CompareTo((b.CellPos - from).sqrMagnitude)); // ближайший
+        candidates.Sort((a, b) => (a.CellPos - from).sqrMagnitude.CompareTo((b.CellPos - from).sqrMagnitude));
 
         int checks = Mathf.Min(maxPathChecks, candidates.Count);
         for (int i = 0; i < checks; i++)

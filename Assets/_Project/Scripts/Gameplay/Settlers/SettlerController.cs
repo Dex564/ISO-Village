@@ -1,11 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.EventSystems;
 
-/// <summary>
-/// Приказы выбранному поселенцу мышью. По умолчанию ПКМ (ЛКМ занята выбором и строительством):
-/// на ресурс значит добывать, на свободную клетку значит идти.
-/// Кого слушаться, определяет SelectionManager.
-/// </summary>
 public class SettlerController : MonoBehaviour
 {
     [SerializeField] private Camera mainCamera;
@@ -22,7 +17,7 @@ public class SettlerController : MonoBehaviour
         if (!Input.GetMouseButtonDown(orderMouseButton)) return;
 
         Settler settler = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
-        if (settler == null) return; // никто не выбран
+        if (settler == null) return;
 
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
 
@@ -32,7 +27,7 @@ public class SettlerController : MonoBehaviour
         Vector3 mouseWorld = mainCamera.ScreenToWorldPoint(Input.mousePosition);
         Vector2Int pos = map.WorldToCell(mouseWorld);
         Cell cell = map.GetCell(pos);
-        if (cell == null) return; // клик за краем карты
+        if (cell == null) return;
 
         if (cell.Occupant != null)
         {

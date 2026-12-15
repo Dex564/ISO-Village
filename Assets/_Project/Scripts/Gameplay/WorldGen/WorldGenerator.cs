@@ -34,7 +34,6 @@ public class WorldGenerator : MonoBehaviour
 
     public event System.Action OnWorldGenerated;
 
-    // «Соли» для SeededRandom: у каждого назначения случайного числа свой номер.
     private const int SaltStoneChance = 101;
     private const int SaltStoneJitterX = 102;
     private const int SaltStoneJitterY = 103;
@@ -111,8 +110,6 @@ public class WorldGenerator : MonoBehaviour
 
                 float n = Mathf.PerlinNoise(offset.x + x * stoneNoiseScale, offset.y + y * stoneNoiseScale);
                 if (n < stoneNoiseThreshold) continue;
-                // Шанс считаем по (seed, клетка), а не по общему потоку случайных чисел:
-                // результат для клетки не зависит от порядка обхода и от других ресурсов.
                 if (SeededRandom.Value01(currentSeed, pos, SaltStoneChance) > stoneChance) continue;
 
                 TryPlaceStone(pos);
@@ -159,7 +156,6 @@ public class WorldGenerator : MonoBehaviour
         GameObject stone = Instantiate(stonePrefab, map.CellToWorld(pos, offset), Quaternion.identity, resourcesParent);
         stone.name = $"Stone {pos.x},{pos.y}";
 
-        // Запас камня тоже зависит только от (seed, клетка).
         int pool = SeededRandom.Range(currentSeed, pos, SaltStonePool, stoneData.minPool, stoneData.maxPool);
 
         ResourceNode node = stone.GetComponent<ResourceNode>();
@@ -208,7 +204,6 @@ public class WorldGenerator : MonoBehaviour
         return new Vector2(rng.Next(0, 10000), rng.Next(0, 10000));
     }
 
-    // Контрольная сумма мира: одинаковый seed обязан давать одинаковое число.
     private void LogChecksum()
     {
         unchecked

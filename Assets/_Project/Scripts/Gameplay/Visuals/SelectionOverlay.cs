@@ -1,10 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Рисует подсветку клеток поверх карты. Спрайты берутся из пула, поэтому
-/// перерисовка области (Begin -> Add... -> End) не создаёт лишних объектов.
-/// </summary>
 public class SelectionOverlay : MonoBehaviour
 {
     [SerializeField] private string sortingLayerName = "Overlay";

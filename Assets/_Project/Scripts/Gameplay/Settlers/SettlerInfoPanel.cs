@@ -2,11 +2,6 @@
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-/// <summary>
-/// Панель справа с информацией о выбранном поселенце: имя, раса, состояние, навыки и особенности расы.
-/// Интерфейс создаётся кодом при запуске, настраивать в редакторе ничего не нужно:
-/// достаточно повесить скрипт на любой объект сцены. Шрифт встроенный, кириллица работает сразу.
-/// </summary>
 public class SettlerInfoPanel : MonoBehaviour
 {
     [Header("Вид")]
@@ -41,7 +36,6 @@ public class SettlerInfoPanel : MonoBehaviour
             return;
         }
 
-        // Новый выбор: обновляем сразу, а не ждём интервала.
         if (selected != shownFor)
         {
             shownFor = selected;
@@ -53,8 +47,6 @@ public class SettlerInfoPanel : MonoBehaviour
 
         label.text = BuildText(selected);
     }
-
-    // ---------- Текст панели ----------
 
     private string BuildText(Settler s)
     {
@@ -103,8 +95,6 @@ public class SettlerInfoPanel : MonoBehaviour
         return sb.ToString();
     }
 
-    // ---------- Создание интерфейса ----------
-
     private void BuildUi()
     {
         var canvasGo = new GameObject("SettlerInfoCanvas");
@@ -119,7 +109,7 @@ public class SettlerInfoPanel : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        canvasGo.AddComponent<GraphicRaycaster>(); // чтобы панель перехватывала клики мыши
+        canvasGo.AddComponent<GraphicRaycaster>();
 
         panelRoot = new GameObject("Panel", typeof(RectTransform), typeof(Image));
         panelRoot.transform.SetParent(canvasGo.transform, false);

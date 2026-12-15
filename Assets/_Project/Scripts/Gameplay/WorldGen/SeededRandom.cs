@@ -1,11 +1,5 @@
 ﻿using UnityEngine;
 
-/// <summary>
-/// Случайные числа, которые зависят только от (seed, клетка, соль) и не зависят от порядка вызовов.
-/// Пример: SeededRandom.Value01(seed, клетка, 101) всегда даёт одно и то же число для этой клетки.
-/// Поэтому добавление нового вида ресурса не сдвигает уже существующие.
-/// «Соль» это номер назначения числа (шанс появления, запас, сдвиг...), чтобы они не совпадали.
-/// </summary>
 public static class SeededRandom
 {
     public static uint Hash(int seed, Vector2Int cell, int salt)
@@ -20,13 +14,11 @@ public static class SeededRandom
         }
     }
 
-    /// <summary>Число от 0 (включительно) до 1 (не включая).</summary>
     public static float Value01(int seed, Vector2Int cell, int salt)
     {
         return (Hash(seed, cell, salt) >> 8) / 16777216f;
     }
 
-    /// <summary>Целое от min до max включительно.</summary>
     public static int Range(int seed, Vector2Int cell, int salt, int min, int max)
     {
         if (max <= min) return min;

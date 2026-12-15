@@ -1,8 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-/// Хранит данные карты и отвечает за все переводы координат.
-/// Остальные скрипты не должны вызывать grid.WorldToCell сами, только через этот класс.
 
 public class WorldMap : MonoBehaviour
 {
@@ -10,7 +8,6 @@ public class WorldMap : MonoBehaviour
 
     [SerializeField] private Grid grid;
 
-    /// Координата клетки, лежащей в cells[0, 0]. Для размера 64 это (-32, -32).
     public Vector2Int Origin { get; private set; }
     public int Size { get; private set; }
 
@@ -89,7 +86,6 @@ public class WorldMap : MonoBehaviour
         return result;
     }
 
-    // origin: клетка с наименьшими x и y; footprint: размер основания в клетках, например (2, 2).
     public bool CanPlace(Vector2Int origin, Vector2Int footprint)
     {
         for (int x = 0; x < footprint.x; x++)

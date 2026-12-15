@@ -1,15 +1,11 @@
 ﻿using UnityEngine;
 
-/// <summary>
-/// Спрайты ромба размером в одну клетку (32x16 пикселей при PPU 32), нарисованные кодом.
-/// Используются курсором клетки и подсветкой выделенной области.
-/// </summary>
+
 public static class CellSprites
 {
     private static Sprite outline;
     private static Sprite filled;
 
-    /// <summary>Контур со слабой заливкой.</summary>
     public static Sprite Diamond
     {
         get
@@ -19,7 +15,6 @@ public static class CellSprites
         }
     }
 
-    /// <summary>Контур с заметной заливкой (для областей).</summary>
     public static Sprite DiamondFilled
     {
         get
@@ -33,8 +28,8 @@ public static class CellSprites
     {
         const int w = 32;
         const int h = 16;
-        const float edge = 0.16f;                // толщина контура в долях
-        const float limit = 1f + 1f / 16f;       // ромб занимает ровно 32x16, как верхняя грань тайла
+        const float edge = 0.16f;
+        const float limit = 1f + 1f / 16f;
 
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
         {

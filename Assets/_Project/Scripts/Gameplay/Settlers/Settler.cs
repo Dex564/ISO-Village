@@ -2,17 +2,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Поселенец: ходит по клеткам по найденному пути и добывает ресурсы.
-/// У него есть имя, раса и навыки с уровнями, которые растут от работы.
-/// Ручные приказы: MoveTo(клетка) и Mine(ресурс).
-/// Автоматически: когда свободен, берёт у JobBoard ближайший помеченный ресурс, который умеет добывать.
-/// </summary>
+
 public class Settler : MonoBehaviour
 {
     private enum State { Idle, Moving, Mining }
 
-    /// <summary>Все поселенцы в сцене (для выбора мышью и списков).</summary>
     public static readonly List<Settler> All = new List<Settler>();
 
     private const int FallbackMaxLevel = 3; // потолок навыков, если раса не задана
@@ -21,7 +15,6 @@ public class Settler : MonoBehaviour
     private static readonly int YHash = Animator.StringToHash("Y");
     private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
 
-    // 8 направлений на экране, в порядке углов 0, 45, 90, ... градусов.
     private static readonly Vector2[] Dirs8 =
     {
         new Vector2( 1,  0), new Vector2( 1,  1), new Vector2( 0,  1), new Vector2(-1,  1),
@@ -51,16 +44,12 @@ public class Settler : MonoBehaviour
     [Header("Отладка")]
     [SerializeField] private bool drawPath = true;
 
-    // ----- Публичные данные (для интерфейса и других систем) -----
-
     public string DisplayName => string.IsNullOrEmpty(settlerName) ? gameObject.name : settlerName;
     public RaceData Race => race;
     public SettlerSkills Skills => skills;
 
-    /// <summary>Последняя клетка, до центра которой поселенец дошёл.</summary>
     public Vector2Int CellPos { get; private set; }
 
-    /// <summary>Текст состояния для панели информации.</summary>
     public string StatusText
     {
         get
@@ -97,24 +86,18 @@ public class Settler : MonoBehaviour
 
     private Vector2 facing = new Vector2(0f, -1f);
 
-    /// <summary> Уведомление о повышении уровня поселенца </summary>
     public event Action<Settler, WorkSkill, int> OnSkillLevelUp;
 
-    // ---------- Умения ----------
-
-    /// <summary>Потолок уровня навыка для этого поселенца (задаёт раса).</summary>
     public int GetMaxLevel(WorkSkill skill)
     {
         return race != null ? race.GetMaxLevel(skill) : FallbackMaxLevel;
     }
 
-    /// <summary>Может ли добывать такой ресурс: хватает ли уровня нужного навыка.</summary>
     public bool CanWork(ResourceNodeData resource)
     {
         return skills.CanWork(resource);
     }
 
-    // Скорость = эффект уровня навыка * особенности расы.
     private float SkillSpeed(ResourceNodeData resource)
     {
         float levelBonus = SkillProgression.SpeedMultiplier(skills.GetLevel(resource.skill));
@@ -133,8 +116,6 @@ public class Settler : MonoBehaviour
             OnSkillLevelUp?.Invoke(this, resource.skill, newLevel);
         }
     }
-
-    // ---------- Unity ----------
 
     private void Awake()
     {
@@ -175,7 +156,6 @@ public class Settler : MonoBehaviour
         ReleaseTarget();
     }
 
-    // Карта создаётся в генераторе, поэтому ждём её готовности.
     private bool EnsureInitialized()
     {
         if (initialized) return true;
@@ -190,9 +170,6 @@ public class Settler : MonoBehaviour
         return true;
     }
 
-    // ---------- Выбор мышью ----------
-
-    /// <summary>Попадает ли точка мира (с запасом padding) в спрайт поселенца.</summary>
     public bool ContainsPoint(Vector2 world, float padding)
     {
         if (bodyRenderer == null) return false;
@@ -208,7 +185,6 @@ public class Settler : MonoBehaviour
         if (marker != null) marker.enabled = selected;
     }
 
-    // Зелёный ромб под ногами выбранного поселенца.
     private void CreateMarker()
     {
         var go = new GameObject("SelectionMarker");
@@ -224,9 +200,6 @@ public class Settler : MonoBehaviour
         marker.sortingOrder = -1;
     }
 
-    // ---------- Ручные приказы ----------
-
-    /// <summary>Идти в клетку goal. Возвращает false, если пути нет (тогда прошлое занятие не прерывается).</summary>
     public bool MoveTo(Vector2Int goal)
     {
         if (!initialized) return false;
@@ -247,7 +220,6 @@ public class Settler : MonoBehaviour
         return true;
     }
 
-    /// <summary>Подойти к ресурсу и добывать, пока он не кончится (помечает его к добыче).</summary>
     public bool Mine(ResourceNode node)
     {
         if (!initialized || node == null || node.IsDepleted) return false;
@@ -283,14 +255,11 @@ public class Settler : MonoBehaviour
         return true;
     }
 
-    // Откуда считать новый путь: посреди шага сначала доходим до клетки, к которой идём.
     private Vector2Int GetPlanningStart()
     {
         if (state == State.Moving && pathIndex < path.Count) return path[pathIndex];
         return CellPos;
     }
-
-    // ---------- Состояния ----------
 
     private void UpdateIdle()
     {
@@ -330,7 +299,7 @@ public class Settler : MonoBehaviour
         }
 
         WorldMap map = WorldMap.Instance;
-        float budget = MoveSpeed * Time.deltaTime; // сколько можем пройти за этот кадр
+        float budget = MoveSpeed * Time.deltaTime;
 
         while (budget > 0f && pathIndex < path.Count)
         {
@@ -403,7 +372,6 @@ public class Settler : MonoBehaviour
         int taken = targetNode.Harvest(resource.yieldPerAction);
         if (taken > 0)
         {
-            // Бонус расы (например, шанс удвоить руду) добавляется сверх запаса ресурса.
             float bonus = race != null ? race.RollYieldMultiplier(resource.skill) : 1f;
             int amount = Mathf.Max(taken, Mathf.RoundToInt(taken * bonus));
 
@@ -415,7 +383,6 @@ public class Settler : MonoBehaviour
         if (targetNode.IsDepleted) StopWork();
     }
 
-    // Цель пропала: исчерпана или игрок снял метку.
     private bool TargetLost()
     {
         return targetNode != null && (targetNode.IsDepleted || !targetNode.IsDesignated);
@@ -439,9 +406,6 @@ public class Settler : MonoBehaviour
         targetNode = null;
     }
 
-    // ---------- Анимация ----------
-
-    // Из вектора движения получаем одно из 8 экранных направлений (X и Y от -1 до 1).
     private void SetFacing(Vector2 delta)
     {
         if (delta.sqrMagnitude < 0.000001f) return;
@@ -461,9 +425,8 @@ public class Settler : MonoBehaviour
         animator.SetBool(IsMovingHash, moving);
     }
 
-    // ---------- Статистика работы (для панели справа) ----------
 
-    private const float RateWindow = 30f;   // за сколько последних секунд считаем фактическую скорость
+    private const float RateWindow = 30f;
 
     private struct WorkRecord
     {
@@ -476,16 +439,13 @@ public class Settler : MonoBehaviour
     private float statsStartTime;
     private ResourceNodeData lastResource;
 
-    /// <summary>Ресурс, с которым поселенец работает сейчас, а если не работает, то последний.</summary>
     public ResourceNodeData WorkResource => targetNode != null ? targetNode.Data : lastResource;
 
-    /// <summary>Сколько секунд занимает одна порция этого ресурса у этого поселенца.</summary>
     public float GetSecondsPerAction(ResourceNodeData resource)
     {
         return resource.GetWorkSeconds(SkillSpeed(resource));
     }
 
-    /// <summary>Расчётная скорость добычи, единиц в секунду (без ходьбы). 0, если не умеет.</summary>
     public float GetTheoreticalRate(ResourceNodeData resource)
     {
         if (resource == null || !CanWork(resource)) return 0f;
@@ -494,10 +454,8 @@ public class Settler : MonoBehaviour
         return resource.yieldPerAction * bonus / GetSecondsPerAction(resource);
     }
 
-    /// <summary>Окно усреднения: пока поселенец «живёт» меньше 30 с, делим на реальное время.</summary>
     public float RateWindowSeconds => Mathf.Clamp(Time.time - statsStartTime, 1f, RateWindow);
 
-    /// <summary>Сколько каждого ресурса добыто за последнее окно.</summary>
     public void GetRecentTotals(Dictionary<ResourceNodeData, int> totals)
     {
         totals.Clear();
@@ -522,8 +480,6 @@ public class Settler : MonoBehaviour
         while (workLog.Count > 0 && workLog.Peek().time < oldest) workLog.Dequeue();
     }
 
-    // ---------- Отладка ----------
-
     private void OnDrawGizmos()
     {
         if (!drawPath || !Application.isPlaying || WorldMap.Instance == null) return;
@@ -536,9 +492,5 @@ public class Settler : MonoBehaviour
             Gizmos.DrawLine(prev, p);
             prev = p;
         }
-
-    #if UNITY_EDITOR
-        UnityEditor.Handles.Label(transform.position + Vector3.up * 0.6f, $"{DisplayName}: {state}");
-    #endif
     }
 }

@@ -2,11 +2,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-/// <summary>
-/// Выбор поселенца кликом ЛКМ. Выбранный получает ручные приказы (ПКМ), его информация
-/// показывается в панели справа. Клик по пустому месту снимает выбор.
-/// Не срабатывает, когда включено строительство, режим выделения области или курсор над интерфейсом.
-/// </summary>
 public class SelectionManager : MonoBehaviour
 {
     public static SelectionManager Instance { get; private set; }
@@ -20,7 +15,6 @@ public class SelectionManager : MonoBehaviour
 
     public Settler Selected { get; private set; }
 
-    /// <summary>Срабатывает при смене выбора (аргумент null = выбор снят).</summary>
     public event Action<Settler> OnSelectionChanged;
 
     private void Awake()
@@ -58,7 +52,6 @@ public class SelectionManager : MonoBehaviour
         OnSelectionChanged?.Invoke(Selected);
     }
 
-    // Если под курсором несколько, берём того, чья позиция ближе к курсору.
     private Settler FindSettlerAt(Vector3 world)
     {
         Settler best = null;

@@ -1,13 +1,6 @@
 ﻿using System;
 using UnityEngine;
 
-/// <summary>
-/// Выделение области мышью и назначение работ.
-/// Нажми клавишу инструмента (по умолчанию M = добыча), затем выдели область ЛКМ:
-/// все подходящие ресурсы в ней получают метку и попадают на доску задач (JobBoard).
-/// Ctrl при отпускании кнопки снимает метки. Esc выходит из режима.
-/// Область считается в клетках, поэтому на экране она выглядит как изометрический ромб.
-/// </summary>
 public class AreaSelector : MonoBehaviour
 {
     [Serializable]
@@ -63,7 +56,6 @@ public class AreaSelector : MonoBehaviour
         WorldMap map = WorldMap.Instance;
         if (map == null || map.Size == 0 || overlay == null) return;
 
-        // Режим строительства и выделение не должны работать одновременно (обе используют ЛКМ).
         if (placement != null && placement.IsPlacing)
         {
             if (active != null) ExitMode();
@@ -112,8 +104,6 @@ public class AreaSelector : MonoBehaviour
         }
     }
 
-    // ---------- Режимы ----------
-
     private void HandleToolKeys()
     {
         if (tools == null) return;
@@ -141,8 +131,6 @@ public class AreaSelector : MonoBehaviour
         tooLarge = false;
         overlay.Clear();
     }
-
-    // ---------- Подсветка и применение ----------
 
     private void Redraw(WorldMap map, Vector2Int min, Vector2Int max, bool remove)
     {
@@ -207,7 +195,6 @@ public class AreaSelector : MonoBehaviour
         Debug.Log($"{active.label}: {(remove ? "снято меток" : "помечено ресурсов")}: {changed}");
     }
 
-    // Подходит ли ресурс текущему инструменту. При снятии учитываются только уже помеченные.
     private bool IsTarget(ResourceNode node, bool remove)
     {
         if (node == null || node.Data == null || node.Data.skill != active.skill) return false;
@@ -229,8 +216,6 @@ public class AreaSelector : MonoBehaviour
         int maxY = minY + map.Size - 1;
         return new Vector2Int(Mathf.Clamp(p.x, minX, maxX), Mathf.Clamp(p.y, minY, maxY));
     }
-
-    // ---------- Подсказка на экране ----------
 
     private void OnGUI()
     {
