@@ -7,8 +7,10 @@ public enum WorkSkill
 {
     Mining,
     Woodcutting,
+    Foraging,
     Farming,
-    Crafting
+    Crafting,
+    Cooking
 }
 
 public static class WorkSkillNames

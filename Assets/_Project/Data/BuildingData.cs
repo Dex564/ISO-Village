@@ -13,6 +13,9 @@ public class BuildingData : ScriptableObject
     [Header("Size")]
     public Vector2Int footprint;
 
+    [Header("Прогрессия")]
+    [Min(1)] public int requiredTownHallLevel = 1;
+
     [Header("Gameplay")]
     [Min(0)] public int coins = 0;
     [Min(0)] public int wood = 0;

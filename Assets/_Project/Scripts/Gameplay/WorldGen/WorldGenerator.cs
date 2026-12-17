@@ -23,6 +23,11 @@ public class WorldGenerator : MonoBehaviour
     [Tooltip("Описание камня: запас, скорость добычи, навык. Файл Create -> Colony -> Resource Node Data")]
     [SerializeField] private ResourceNodeData stoneData;
 
+    [Header("Кусты с ягодами")]
+    [SerializeField] private GameObject berryBushPrefab;
+    [SerializeField] private ResourceNodeData berryBushData;
+    [SerializeField, Range(0f, 1f)] private float berryChance = 0.04f;
+
     [Header("Карта")]
     [SerializeField] private int size = 64;
     [SerializeField] private bool useRandomSeed = true;
@@ -34,11 +39,12 @@ public class WorldGenerator : MonoBehaviour
 
     public event System.Action OnWorldGenerated;
 
-    // «Соли» для SeededRandom: у каждого назначения случайного числа свой номер.
     private const int SaltStoneChance = 101;
     private const int SaltStoneJitterX = 102;
     private const int SaltStoneJitterY = 103;
     private const int SaltStonePool = 104;
+    private const int SaltBerryChance = 201;
+    private const int SaltBerryPool = 202;
 
     private int currentSeed;
 
@@ -66,11 +72,11 @@ public class WorldGenerator : MonoBehaviour
         PaintGround();
         PlaceStones(stoneOffset);
         EnsureStartStones(rng);
+        PlaceBerryBushes();
         LogChecksum();
 
         OnWorldGenerated?.Invoke();
     }
-
 
     private void FillCells(Vector2 offset)
     {
@@ -111,8 +117,6 @@ public class WorldGenerator : MonoBehaviour
 
                 float n = Mathf.PerlinNoise(offset.x + x * stoneNoiseScale, offset.y + y * stoneNoiseScale);
                 if (n < stoneNoiseThreshold) continue;
-                // Шанс считаем по (seed, клетка), а не по общему потоку случайных чисел:
-                // результат для клетки не зависит от порядка обхода и от других ресурсов.
                 if (SeededRandom.Value01(currentSeed, pos, SaltStoneChance) > stoneChance) continue;
 
                 TryPlaceStone(pos);
@@ -120,6 +124,34 @@ public class WorldGenerator : MonoBehaviour
         }
     }
 
+    private void PlaceBerryBushes()
+    {
+        if (berryBushPrefab == null || berryBushData == null) return;
+
+        for (int x = 0; x < size; x++)
+        {
+            for (int y = 0; y < size; y++)
+            {
+                Vector2Int pos = map.Origin + new Vector2Int(x, y);
+                if (MaxDistanceFromCenter(pos) <= startRadius / 2) continue;
+
+                if (SeededRandom.Value01(currentSeed, pos, SaltBerryChance) > berryChance) continue;
+
+                Cell cell = map.GetCell(pos);
+                if (cell == null || !cell.Buildable || HasOccupiedNeighbour(pos)) continue;
+
+                GameObject bush = Instantiate(berryBushPrefab, map.CellToWorld(pos), Quaternion.identity, resourcesParent);
+                bush.name = $"BerryBush {pos.x},{pos.y}";
+
+                int pool = SeededRandom.Range(currentSeed, pos, SaltBerryPool, berryBushData.minPool, berryBushData.maxPool);
+                ResourceNode node = bush.GetComponent<ResourceNode>();
+                if (node == null) node = bush.AddComponent<ResourceNode>();
+                node.Init(berryBushData, pos, pool);
+
+                cell.Occupant = bush;
+            }
+        }
+    }
 
     private void EnsureStartStones(System.Random rng)
     {
@@ -141,7 +173,6 @@ public class WorldGenerator : MonoBehaviour
             Debug.LogWarning("WorldGenerator: не удалось разместить нужное число камней у старта.");
     }
 
-
     private bool TryPlaceStone(Vector2Int pos)
     {
         Cell cell = map.GetCell(pos);
@@ -159,7 +190,6 @@ public class WorldGenerator : MonoBehaviour
         GameObject stone = Instantiate(stonePrefab, map.CellToWorld(pos, offset), Quaternion.identity, resourcesParent);
         stone.name = $"Stone {pos.x},{pos.y}";
 
-        // Запас камня тоже зависит только от (seed, клетка).
         int pool = SeededRandom.Range(currentSeed, pos, SaltStonePool, stoneData.minPool, stoneData.maxPool);
 
         ResourceNode node = stone.GetComponent<ResourceNode>();
@@ -208,7 +238,6 @@ public class WorldGenerator : MonoBehaviour
         return new Vector2(rng.Next(0, 10000), rng.Next(0, 10000));
     }
 
-    // Контрольная сумма мира: одинаковый seed обязан давать одинаковое число.
     private void LogChecksum()
     {
         unchecked
