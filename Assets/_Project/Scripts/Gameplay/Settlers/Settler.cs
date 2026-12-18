@@ -9,7 +9,7 @@ public class Settler : MonoBehaviour
 
     public static readonly List<Settler> All = new List<Settler>();
 
-    private const int FallbackMaxLevel = 3; // потолок навыков, если раса не задана
+    private const int FallbackMaxLevel = 3;
 
     private static readonly int XHash = Animator.StringToHash("X");
     private static readonly int YHash = Animator.StringToHash("Y");

@@ -1,10 +1,5 @@
 ﻿using UnityEngine;
 
-/// <summary>
-/// Описание вида ресурса на карте (камень, дерево, кристальная жила...).
-/// Это данные, а не объект: один такой файл используют все камни на карте.
-/// Создаётся в меню: Create -> Colony -> Resource Node Data.
-/// </summary>
 [CreateAssetMenu(fileName = "NewResource", menuName = "Colony/Resource Node Data")]
 public class ResourceNodeData : ScriptableObject
 {
@@ -35,7 +30,6 @@ public class ResourceNodeData : ScriptableObject
     [Min(1)] public int minPool = 4;
     [Min(1)] public int maxPool = 8;
 
-    /// <summary>Сколько секунд займёт одна порция при данной скорости навыка.</summary>
     public float GetWorkSeconds(float skillSpeed)
     {
         return Mathf.Max(minWorkSeconds, baseWorkSeconds / Mathf.Max(0.01f, skillSpeed));

@@ -18,7 +18,7 @@ public static class ResourceService
         var list = SaveManager.Current.resources;
         var entry = list.Find(e => e.type == t);
         if (entry == null) list.Add(new ResourceEntry { type = t, amount = value });
-        else entry.amount = value; //
+        else entry.amount = value;
         OnChanged?.Invoke();
     }
 

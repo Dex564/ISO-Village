@@ -2,7 +2,6 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 
-/// <summary>Навыки работы. Новый вид работы = новая строка в этом списке.</summary>
 public enum WorkSkill
 {
     Mining,
@@ -13,7 +12,6 @@ public enum WorkSkill
 
 public static class WorkSkillNames
 {
-    /// <summary>Название навыка для интерфейса.</summary>
     public static string DisplayName(this WorkSkill skill)
     {
         switch (skill)
@@ -27,19 +25,17 @@ public static class WorkSkillNames
     }
 }
 
-/// <summary>Что делает особенность расы.</summary>
 public enum RaceModifierType
 {
-    WorkSpeed,   // value = множитель скорости работы (1.2 = на 20% быстрее)
-    BonusYield,  // value = во сколько раз больше добычи (2 = вдвое), chance = шанс срабатывания
-    XpGain       // value = множитель получаемого опыта навыка
+    WorkSpeed,
+    BonusYield,
+    XpGain
 }
 
-/// <summary>Одна особенность расы. Привязана к навыку.</summary>
 [Serializable]
 public struct RaceModifier
 {
-    [Tooltip("Текст для интерфейса, например: Горняк: 20% шанс удвоить добычу руды")]
+    [Tooltip("Текст для интерфейса, например: Дворф: 20% шанс удвоить добычу руды")]
     public string label;
     public RaceModifierType type;
     public WorkSkill skill;
@@ -50,11 +46,6 @@ public struct RaceModifier
     public float chance;
 }
 
-/// <summary>
-/// Данные расы: скорость ходьбы, потолок уровня каждого навыка и особенности.
-/// Создаётся в меню: Create -> Colony -> Race Data.
-/// Навык, которого нет в списке или у которого максимальный уровень 0, раса освоить не может.
-/// </summary>
 [CreateAssetMenu(fileName = "NewRace", menuName = "Colony/Race Data")]
 public class RaceData : ScriptableObject
 {
@@ -63,7 +54,7 @@ public class RaceData : ScriptableObject
     {
         public WorkSkill skill;
         [FormerlySerializedAs("level")]
-        [Min(0)] public int maxLevel;   // потолок: выше этого уровня поселенец этой расы не прокачается
+        [Min(0)] public int maxLevel;
     }
 
     public string raceName = "Человек";
@@ -71,7 +62,6 @@ public class RaceData : ScriptableObject
     public SkillEntry[] skills;
     public RaceModifier[] modifiers;
 
-    /// <summary>Максимальный уровень навыка для расы (0 = не может освоить).</summary>
     public int GetMaxLevel(WorkSkill skill)
     {
         if (skills == null) return 0;
@@ -83,22 +73,16 @@ public class RaceData : ScriptableObject
         return 0;
     }
 
-    /// <summary>Произведение всех множителей скорости работы для навыка.</summary>
     public float GetWorkSpeedMultiplier(WorkSkill skill)
     {
         return ProductOf(RaceModifierType.WorkSpeed, skill);
     }
 
-    /// <summary>Произведение всех множителей получаемого опыта для навыка.</summary>
     public float GetXpMultiplier(WorkSkill skill)
     {
         return ProductOf(RaceModifierType.XpGain, skill);
     }
 
-    /// <summary>
-    /// Бросает кубики для бонусов добычи. Возвращает 1 (обычная добыча)
-    /// или произведение сработавших множителей (например, 2 для дварфа с удачей).
-    /// </summary>
     public float RollYieldMultiplier(WorkSkill skill)
     {
         float result = 1f;
@@ -112,7 +96,6 @@ public class RaceData : ScriptableObject
         return result;
     }
 
-    /// <summary>Средний множитель добычи от бонусов (без случайности). Для показа скорости в интерфейсе.</summary>
     public float GetExpectedYieldMultiplier(WorkSkill skill)
     {
         float result = 1f;
