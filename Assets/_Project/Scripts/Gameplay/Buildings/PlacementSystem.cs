@@ -168,8 +168,7 @@ public class PlacementSystem : MonoBehaviour
     private Vector2Int GetOrigin(WorldMap map, Vector2Int footprint)
     {
         Vector3 mouseWorld = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-        Vector2Int mouseCell = map.WorldToCell(mouseWorld);
-        return mouseCell - new Vector2Int((footprint.x - 1) / 2, (footprint.y - 1) / 2);
+        return map.WorldToCell(mouseWorld);   // клетка под мышью = нижняя клетка здания
     }
 
     private static Vector3 GetCenter(WorldMap map, Vector2Int origin, Vector2Int footprint)
