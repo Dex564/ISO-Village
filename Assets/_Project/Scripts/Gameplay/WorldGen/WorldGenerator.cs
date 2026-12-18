@@ -23,6 +23,11 @@ public class WorldGenerator : MonoBehaviour
     [Tooltip("Описание камня: запас, скорость добычи, навык. Файл Create -> Colony -> Resource Node Data")]
     [SerializeField] private ResourceNodeData stoneData;
 
+    [Header("Кусты с ягодами")]
+    [SerializeField] private GameObject berryBushPrefab;
+    [SerializeField] private ResourceNodeData berryBushData;
+    [SerializeField, Range(0f, 1f)] private float berryChance = 0.04f;
+
     [Header("Карта")]
     [SerializeField] private int size = 64;
     [SerializeField] private bool useRandomSeed = true;
@@ -38,6 +43,8 @@ public class WorldGenerator : MonoBehaviour
     private const int SaltStoneJitterX = 102;
     private const int SaltStoneJitterY = 103;
     private const int SaltStonePool = 104;
+    private const int SaltBerryChance = 201;
+    private const int SaltBerryPool = 202;
 
     private int currentSeed;
 
@@ -65,11 +72,11 @@ public class WorldGenerator : MonoBehaviour
         PaintGround();
         PlaceStones(stoneOffset);
         EnsureStartStones(rng);
+        PlaceBerryBushes();
         LogChecksum();
 
         OnWorldGenerated?.Invoke();
     }
-
 
     private void FillCells(Vector2 offset)
     {
@@ -117,6 +124,34 @@ public class WorldGenerator : MonoBehaviour
         }
     }
 
+    private void PlaceBerryBushes()
+    {
+        if (berryBushPrefab == null || berryBushData == null) return;
+
+        for (int x = 0; x < size; x++)
+        {
+            for (int y = 0; y < size; y++)
+            {
+                Vector2Int pos = map.Origin + new Vector2Int(x, y);
+                if (MaxDistanceFromCenter(pos) <= startRadius / 2) continue;
+
+                if (SeededRandom.Value01(currentSeed, pos, SaltBerryChance) > berryChance) continue;
+
+                Cell cell = map.GetCell(pos);
+                if (cell == null || !cell.Buildable || HasOccupiedNeighbour(pos)) continue;
+
+                GameObject bush = Instantiate(berryBushPrefab, map.CellToWorld(pos), Quaternion.identity, resourcesParent);
+                bush.name = $"BerryBush {pos.x},{pos.y}";
+
+                int pool = SeededRandom.Range(currentSeed, pos, SaltBerryPool, berryBushData.minPool, berryBushData.maxPool);
+                ResourceNode node = bush.GetComponent<ResourceNode>();
+                if (node == null) node = bush.AddComponent<ResourceNode>();
+                node.Init(berryBushData, pos, pool);
+
+                cell.Occupant = bush;
+            }
+        }
+    }
 
     private void EnsureStartStones(System.Random rng)
     {
@@ -137,7 +172,6 @@ public class WorldGenerator : MonoBehaviour
         if (count < guaranteedStonesCount)
             Debug.LogWarning("WorldGenerator: не удалось разместить нужное число камней у старта.");
     }
-
 
     private bool TryPlaceStone(Vector2Int pos)
     {

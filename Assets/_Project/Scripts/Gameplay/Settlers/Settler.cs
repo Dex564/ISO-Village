@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-
 public class Settler : MonoBehaviour
 {
     private enum State { Idle, Moving, Mining }
@@ -22,20 +21,17 @@ public class Settler : MonoBehaviour
     };
 
     [Header("Личность")]
-    [Tooltip("Если пусто, берётся имя объекта")]
     [SerializeField] private string settlerName;
     [SerializeField] private RaceData race;
     [SerializeField] private SettlerSkills skills = new SettlerSkills();
 
     [Header("Движение")]
-    [Tooltip("Скорость ходьбы, если раса не задана (единиц мира в секунду)")]
     [SerializeField] private float fallbackMoveSpeed = 1.5f;
     [SerializeField] private Vector2Int startCell = Vector2Int.zero;
 
     [Header("Работа")]
     [SerializeField] private bool autoWork = true;
     [SerializeField] private float jobCheckInterval = 0.75f;
-    [Tooltip("Сколько секунд после ручного приказа идти поселенец не ищет работу")]
     [SerializeField] private float manualOverrideSeconds = 3f;
 
     [Header("Ссылки")]
@@ -47,13 +43,18 @@ public class Settler : MonoBehaviour
     public string DisplayName => string.IsNullOrEmpty(settlerName) ? gameObject.name : settlerName;
     public RaceData Race => race;
     public SettlerSkills Skills => skills;
-
     public Vector2Int CellPos { get; private set; }
+
+    public BuildingInteractable AssignedWorkplace { get; private set; }
+    public bool HasAssignedWorkplace => AssignedWorkplace != null;
 
     public string StatusText
     {
         get
         {
+            if (HasAssignedWorkplace)
+                return $"Назначен: {AssignedWorkplace.BuildingTitle}";
+
             switch (state)
             {
                 case State.Moving:
@@ -115,6 +116,21 @@ public class Settler : MonoBehaviour
             int newLevel = skills.GetLevel(resource.skill);
             OnSkillLevelUp?.Invoke(this, resource.skill, newLevel);
         }
+    }
+
+    public void AssignToBuilding(BuildingInteractable building)
+    {
+        if (AssignedWorkplace != null && AssignedWorkplace != building)
+            AssignedWorkplace.UnassignWorker(this);
+
+        AssignedWorkplace = building;
+        StopWork();
+    }
+
+    public void ClearWorkplace()
+    {
+        AssignedWorkplace = null;
+        StopWork();
     }
 
     private void Awake()
@@ -263,6 +279,12 @@ public class Settler : MonoBehaviour
 
     private void UpdateIdle()
     {
+        if (HasAssignedWorkplace)
+        {
+            UpdateWorkplaceBehavior();
+            return;
+        }
+
         if (!autoWork || Time.time < nextJobCheck) return;
         nextJobCheck = Time.time + jobCheckInterval;
 
@@ -273,6 +295,21 @@ public class Settler : MonoBehaviour
         {
             targetNode = node;
             BeginPath(newPath);
+        }
+    }
+
+    private void UpdateWorkplaceBehavior()
+    {
+        if (AssignedWorkplace == null) return;
+
+        List<Vector2Int> newPath = Pathfinder.FindPathToNeighbour(WorldMap.Instance, CellPos, AssignedWorkplace.OriginCell);
+        if (newPath != null && newPath.Count > 0)
+        {
+            BeginPath(newPath);
+        }
+        else
+        {
+            AssignedWorkplace.TickWork(this, Time.deltaTime);
         }
     }
 
@@ -424,7 +461,6 @@ public class Settler : MonoBehaviour
         animator.SetFloat(YHash, facing.y);
         animator.SetBool(IsMovingHash, moving);
     }
-
 
     private const float RateWindow = 30f;
 

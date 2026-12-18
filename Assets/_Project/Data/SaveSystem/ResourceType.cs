@@ -3,5 +3,10 @@ public enum ResourceType
     Coins,
     Wood,
     Stone,
-    Crystals
+    Crystals,
+    Berries,
+    Wheat,
+    Bread,
+    Ore,
+    Metal
 }

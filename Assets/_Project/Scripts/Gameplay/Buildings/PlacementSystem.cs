@@ -5,6 +5,7 @@ public class PlacementSystem : MonoBehaviour
 {
     [Header("Buildings")]
     [SerializeField] private int startIndex = 0;
+    [SerializeField, Min(0)] private int minSpacingCells = 1;
     private BuildingData[] availableBuildings;
 
     [Header("References")]
@@ -35,7 +36,6 @@ public class PlacementSystem : MonoBehaviour
     private bool? lastValid;
 
     private BuildingData CurrentBuilding => availableBuildings[currentIndex];
-
 
     private void Awake()
     {
@@ -85,16 +85,55 @@ public class PlacementSystem : MonoBehaviour
 
         ghost.transform.position = GetCenter(map, origin, footprint);
 
-        bool canPlace = map.CanPlace(origin, footprint);
+        bool unlocked = SettlementProgression.Instance == null
+                        || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
+        bool canPlace = unlocked
+                        && map.CanPlace(origin, footprint)
+                        && HasEnoughSpacing(map, origin, footprint);
         SetGhostValid(canPlace);
 
         if (Input.GetMouseButtonDown(0))
         {
-            if (canPlace) PlaceBuilding(map, origin, footprint);
-            else Debug.Log("Здесь нельзя строить.");
+            if (!unlocked)
+            {
+                Debug.Log($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
+            }
+            else if (canPlace)
+            {
+                PlaceBuilding(map, origin, footprint);
+            }
+            else
+            {
+                Debug.Log("Здесь нельзя строить.");
+            }
         }
     }
 
+    private bool HasEnoughSpacing(WorldMap map, Vector2Int origin, Vector2Int footprint)
+    {
+        if (minSpacingCells <= 0) return true;
+
+        int startX = origin.x - minSpacingCells;
+        int endX = origin.x + footprint.x + minSpacingCells;
+        int startY = origin.y - minSpacingCells;
+        int endY = origin.y + footprint.y + minSpacingCells;
+
+        for (int x = startX; x < endX; x++)
+        {
+            for (int y = startY; y < endY; y++)
+            {
+                bool isInsideBuilding = x >= origin.x && x < origin.x + footprint.x &&
+                                        y >= origin.y && y < origin.y + footprint.y;
+                if (isInsideBuilding) continue;
+
+                Vector2Int cell = new Vector2Int(x, y);
+                if (!map.CanPlace(cell, Vector2Int.one))
+                    return false;
+            }
+        }
+
+        return true;
+    }
 
     public void StartPlacing()
     {
@@ -156,9 +195,7 @@ public class PlacementSystem : MonoBehaviour
         map.Occupy(origin, footprint, building);
 
         buildingManager.RegisterPlaced(data, origin, footprint, flipped);
-
     }
-
 
     private void BuildGhost()
     {
