@@ -31,11 +31,13 @@ public class BuildingInteractionUI : MonoBehaviour
     {
         public readonly string Label;
         public readonly UnityAction OnClick;
+        public readonly bool Interactable;
 
-        public ActionEntry(string label, UnityAction onClick)
+        public ActionEntry(string label, UnityAction onClick, bool interactable = true)
         {
             Label = label;
             OnClick = onClick;
+            Interactable = interactable;
         }
     }
 
@@ -130,12 +132,19 @@ public class BuildingInteractionUI : MonoBehaviour
             }
         }
 
-        if (selectedBuilding is TavernBuilding tavern)
+        if (selectedBuilding is TavernBuilding tavern && tavern.HireOptions != null)
         {
-            actions.Add(new ActionEntry("Нанять поселенца", () =>
+            for (int i = 0; i < tavern.HireOptions.Length; i++)
             {
-                if (tavern.TryHireSettler()) RebuildActions();
-            }));
+                int index = i;
+                HireOption option = tavern.HireOptions[index];
+                bool canHire = tavern.CanHire(index, out _);
+
+                actions.Add(new ActionEntry(option.title, () =>
+                {
+                    if (tavern.TryHireSettler(index)) RebuildActions();
+                }, canHire));
+            }
         }
 
         if (selectedBuilding.CanAssignWorker)
@@ -170,7 +179,15 @@ public class BuildingInteractionUI : MonoBehaviour
         Color actionColor = new Color(0.32f, 0.48f, 0.65f, 1f);
         for (int i = 0; i < actions.Count; i++)
         {
-            CreateButton(buttonsContainer, actions[i].Label, actions[i].OnClick, btnHeight, fontSize, actionColor);
+            CreateButton(
+                buttonsContainer,
+                actions[i].Label,
+                actions[i].OnClick,
+                btnHeight,
+                fontSize,
+                actionColor,
+                actions[i].Interactable
+            );
         }
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(buttonsContainer);
@@ -352,7 +369,8 @@ public class BuildingInteractionUI : MonoBehaviour
         UnityAction onClick,
         float height,
         int fontSize,
-        Color bgColor)
+        Color bgColor,
+        bool interactable = true)
     {
         Font usedFont = GetFont();
 
@@ -370,6 +388,7 @@ public class BuildingInteractionUI : MonoBehaviour
 
         var btn = btnGo.GetComponent<Button>();
         btn.targetGraphic = img;
+        btn.interactable = interactable;
         btn.onClick.AddListener(onClick);
         PixelUiStyle.ApplyButton(img, btn, bgColor);
 

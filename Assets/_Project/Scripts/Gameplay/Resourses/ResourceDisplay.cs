@@ -17,7 +17,7 @@ public class ResourceDisplay : MonoBehaviour
     [Header("Пиксельная рамка")]
     [SerializeField] private bool usePixelFrame = true;
     [SerializeField] private Vector2 panelOffset = new Vector2(16f, -16f);
-    [SerializeField] private float minPanelWidth = 120f;
+    [SerializeField] private float minPanelWidth = 200f;
 
     private readonly StringBuilder _sb = new StringBuilder(64);
     private GameObject targetRoot;
@@ -103,7 +103,7 @@ public class ResourceDisplay : MonoBehaviour
         frameRect.sizeDelta = new Vector2(width, 0f);
 
         var fitter = frameGo.GetComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         var imgFrame = frameGo.GetComponent<Image>();
@@ -116,6 +116,13 @@ public class ResourceDisplay : MonoBehaviour
         layout.childControlHeight = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
+
+        // Отключаем перенос строк, чтобы текст не ломался
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+
+        // Сохраняем минимальную ширину панели с учётом отступов (22 + 22 = 44)
+        var labelLayout = label.GetComponent<LayoutElement>() ?? label.gameObject.AddComponent<LayoutElement>();
+        labelLayout.minWidth = Mathf.Max(0f, minPanelWidth - layout.padding.horizontal);
 
         labelRect.SetParent(frameGo.transform, false);
 
