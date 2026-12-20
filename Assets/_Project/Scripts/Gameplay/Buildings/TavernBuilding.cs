@@ -1,20 +1,44 @@
+using System;
+using System.Text;
 using UnityEngine;
+
+[Serializable]
+public class HireOption
+{
+    public string title = "Человек";
+    public GameObject prefab;
+    public int coinsCost = 25;
+    public int breadCost = 5;
+    public string[] randomNames = { "Олаф", "Хельга", "Бьорн", "Астрид" };
+}
 
 public class TavernBuilding : BuildingInteractable
 {
-    [Header("Наём поселенцев")]
-    [SerializeField] private GameObject settlerPrefab;
-    [SerializeField] private int hireCoinsCost = 25;
-    [SerializeField] private int hireBreadCost = 5;
-    [SerializeField] private string[] randomNames = { "Олаф", "Хельга", "Бьорн", "Астрид", "Ингвар", "Фрейя" };
+    [Header("Варианты найма")]
+    [SerializeField] private HireOption[] hireOptions;
+
+    public HireOption[] HireOptions => hireOptions;
 
     private void Awake()
     {
         canAssignWorker = false;
     }
 
-    public bool CanHire(out string reason)
+    public bool CanHire(int optionIndex, out string reason)
     {
+        if (hireOptions == null || optionIndex < 0 || optionIndex >= hireOptions.Length)
+        {
+            reason = "Неверный тип поселенца.";
+            return false;
+        }
+
+        HireOption option = hireOptions[optionIndex];
+        if (option.prefab == null)
+        {
+            reason = $"Не назначен префаб для: {option.title}.";
+            return false;
+        }
+
         var prog = SettlementProgression.Instance;
         if (prog != null && Settler.All.Count >= prog.PopulationCap)
         {
@@ -22,10 +46,10 @@ public class TavernBuilding : BuildingInteractable
             return false;
         }
 
-        if (ResourceService.Get(ResourceType.Coins) < hireCoinsCost ||
-            ResourceService.Get(ResourceType.Bread) < hireBreadCost)
+        if (ResourceService.Get(ResourceType.Coins) < option.coinsCost ||
+            ResourceService.Get(ResourceType.Bread) < option.breadCost)
         {
-            reason = $"Нужно: {hireCoinsCost} монет и {hireBreadCost} хлеба.";
+            reason = $"Нужно: {option.coinsCost} монет и {option.breadCost} хлеба.";
             return false;
         }
 
@@ -33,13 +57,15 @@ public class TavernBuilding : BuildingInteractable
         return true;
     }
 
-    public bool TryHireSettler()
+    public bool TryHireSettler(int optionIndex)
     {
-        if (!CanHire(out _)) return false;
+        if (!CanHire(optionIndex, out _)) return false;
+
+        HireOption option = hireOptions[optionIndex];
 
         bool paid = ResourceService.TrySpend(
-            new(ResourceType.Coins, hireCoinsCost),
-            new(ResourceType.Bread, hireBreadCost)
+            new(ResourceType.Coins, option.coinsCost),
+            new(ResourceType.Bread, option.breadCost)
         );
         if (!paid) return false;
 
@@ -47,19 +73,35 @@ public class TavernBuilding : BuildingInteractable
         Vector2Int spawnCell = OriginCell + Vector2Int.down;
         Vector3 worldPos = map != null ? map.CellToWorld(spawnCell) : transform.position;
 
-        GameObject go = Instantiate(settlerPrefab, worldPos, Quaternion.identity);
-        if (randomNames.Length > 0)
-            go.name = randomNames[Random.Range(0, randomNames.Length)];
+        GameObject go = Instantiate(option.prefab, worldPos, Quaternion.identity);
+        if (option.randomNames != null && option.randomNames.Length > 0)
+            go.name = option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)];
 
         return true;
     }
+
+    // Оставлены для совместимости, чтобы старый UI не сломался сразу
+    public bool CanHire(out string reason) => CanHire(0, out reason);
+    public bool TryHireSettler() => TryHireSettler(0);
 
     public override string GetStatusText()
     {
         var prog = SettlementProgression.Instance;
         int cur = Settler.All.Count;
         int max = prog != null ? prog.PopulationCap : 3;
-        CanHire(out string status);
-        return $"Население: {cur}/{max}\nСтоимость найма: {hireCoinsCost} монет, {hireBreadCost} хлеба\n({status})";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Население: {cur}/{max}");
+
+        if (hireOptions != null)
+        {
+            for (int i = 0; i < hireOptions.Length; i++)
+            {
+                var opt = hireOptions[i];
+                sb.AppendLine($"{opt.title}: {opt.coinsCost} монет, {opt.breadCost} хлеба");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
     }
 }

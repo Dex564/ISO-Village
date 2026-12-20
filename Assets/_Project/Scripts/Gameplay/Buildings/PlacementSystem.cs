@@ -86,8 +86,10 @@ public class PlacementSystem : MonoBehaviour
         ghost.transform.position = GetCenter(map, origin, footprint);
 
         bool unlocked = SettlementProgression.Instance == null
-                        || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
+                                || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
+        bool hasResources = HasEnoughResources(CurrentBuilding);
         bool canPlace = unlocked
+                        && hasResources
                         && map.CanPlace(origin, footprint)
                         && HasEnoughSpacing(map, origin, footprint);
         SetGhostValid(canPlace);
@@ -98,6 +100,10 @@ public class PlacementSystem : MonoBehaviour
             {
                 Debug.Log($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
             }
+            else if (!hasResources)
+            {
+                Debug.Log($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingNameID}».");
+            }
             else if (canPlace)
             {
                 PlaceBuilding(map, origin, footprint);
@@ -107,6 +113,15 @@ public class PlacementSystem : MonoBehaviour
                 Debug.Log("Здесь нельзя строить.");
             }
         }
+    }
+
+    private bool HasEnoughResources(BuildingData data)
+    {
+        if (data == null) return false;
+
+        return ResourceService.Get(ResourceType.Coins) >= data.coins
+            && ResourceService.Get(ResourceType.Wood) >= data.wood
+            && ResourceService.Get(ResourceType.Stone) >= data.stone;
     }
 
     private bool HasEnoughSpacing(WorldMap map, Vector2Int origin, Vector2Int footprint)

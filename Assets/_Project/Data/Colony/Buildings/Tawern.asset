@@ -16,7 +16,7 @@ MonoBehaviour:
   buildingName: "\u0422\u0430\u0432\u0435\u0440\u043D\u0430"
   buildingPrefab: {fileID: 3190397352301340129, guid: 398c3be6d54fb1640b82a0fef3247261, type: 3}
   footprint: {x: 4, y: 4}
-  requiredTownHallLevel: 3
+  requiredTownHallLevel: 2
   coins: 40
   wood: 30
   stone: 25
