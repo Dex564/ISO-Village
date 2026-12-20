@@ -2027,6 +2027,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Gale
       objectReference: {fileID: 0}
+    - target: {fileID: 8774892329251031430, guid: 10f31ebb8569b0f4e963233246f4e458, type: 3}
+      propertyPath: drawPath
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
