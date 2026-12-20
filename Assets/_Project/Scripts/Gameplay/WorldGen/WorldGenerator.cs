@@ -56,7 +56,7 @@ public class WorldGenerator : MonoBehaviour
         if (useRandomSeed && string.IsNullOrEmpty(SaveManager.CurrentWorldId))
         {
             seed = Random.Range(0, 1000000);
-            WorldManager.Seed = seed;
+            SaveManager.Current.seed = seed;
         }
         Debug.Log($"WorldGenerator: seed = {seed}");
         currentSeed = seed;

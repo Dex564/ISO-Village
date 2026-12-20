@@ -172,8 +172,8 @@ public class SettlerInfoPanel : MonoBehaviour
             sb.Append('\n');
         }
 
-        s.GetRecentTotals(totals);
-        float window = s.RateWindowSeconds;
+        s.Stats.GetRecentTotals(totals);
+        float window = s.Stats.WindowSeconds;
 
         sb.Append("<color=#AAAAAA>За последние ").Append(Mathf.RoundToInt(window)).Append(" с:</color>\n");
         if (totals.Count == 0)

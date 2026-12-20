@@ -43,6 +43,10 @@ public class Settler : MonoBehaviour
     public string DisplayName => string.IsNullOrEmpty(settlerName) ? gameObject.name : settlerName;
     public RaceData Race => race;
     public SettlerSkills Skills => skills;
+
+    private SettlerWorkStats stats;
+    public SettlerWorkStats Stats => stats;
+
     public Vector2Int CellPos { get; private set; }
 
     public BuildingInteractable AssignedWorkplace { get; private set; }
@@ -138,7 +142,7 @@ public class Settler : MonoBehaviour
         if (race == null) Debug.LogWarning($"Settler {name}: не назначена раса, навыки будут по умолчанию.");
         skills.EnsureFor(race);
 
-        statsStartTime = Time.time;
+        stats = new SettlerWorkStats();
 
         bodyRenderer = animator != null
             ? animator.GetComponentInChildren<SpriteRenderer>()
@@ -413,7 +417,7 @@ public class Settler : MonoBehaviour
             int amount = Mathf.Max(taken, Mathf.RoundToInt(taken * bonus));
 
             ResourceService.Add(resource.yieldType, amount);
-            RecordWork(resource, amount);
+            stats.Add(resource, amount);
             GainXp(resource);
         }
 
@@ -462,17 +466,6 @@ public class Settler : MonoBehaviour
         animator.SetBool(IsMovingHash, moving);
     }
 
-    private const float RateWindow = 30f;
-
-    private struct WorkRecord
-    {
-        public float time;
-        public ResourceNodeData resource;
-        public int amount;
-    }
-
-    private readonly Queue<WorkRecord> workLog = new Queue<WorkRecord>();
-    private float statsStartTime;
     private ResourceNodeData lastResource;
 
     public ResourceNodeData WorkResource => targetNode != null ? targetNode.Data : lastResource;
@@ -490,31 +483,6 @@ public class Settler : MonoBehaviour
         return resource.yieldPerAction * bonus / GetSecondsPerAction(resource);
     }
 
-    public float RateWindowSeconds => Mathf.Clamp(Time.time - statsStartTime, 1f, RateWindow);
-
-    public void GetRecentTotals(Dictionary<ResourceNodeData, int> totals)
-    {
-        totals.Clear();
-        TrimWorkLog();
-
-        foreach (WorkRecord r in workLog)
-        {
-            totals.TryGetValue(r.resource, out int sum);
-            totals[r.resource] = sum + r.amount;
-        }
-    }
-
-    private void RecordWork(ResourceNodeData resource, int amount)
-    {
-        workLog.Enqueue(new WorkRecord { time = Time.time, resource = resource, amount = amount });
-        TrimWorkLog();
-    }
-
-    private void TrimWorkLog()
-    {
-        float oldest = Time.time - RateWindow;
-        while (workLog.Count > 0 && workLog.Peek().time < oldest) workLog.Dequeue();
-    }
 
     private void OnDrawGizmos()
     {
