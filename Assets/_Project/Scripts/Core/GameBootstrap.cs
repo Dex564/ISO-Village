@@ -5,9 +5,13 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private WorldMap worldMap;
     [SerializeField] private WorldGenerator worldGenerator;
     [SerializeField] private BuildingSpawner buildingManager;
+    [SerializeField] private GameObject[] settlerPrefabs;
 
     private void Start()
     {
+        SaveManager.OnBeforeSave += SettlerSave.Capture;
+        SaveManager.OnBeforeSave += SettlementSave.Capture;
+
         worldGenerator.OnWorldGenerated += OnWorldReady;
 
         var data = SaveManager.Current;
@@ -21,7 +25,17 @@ public class GameBootstrap : MonoBehaviour
         ResourceNodeSave.ApplyAll(worldMap);
         buildingManager.RebuildAll(worldMap);
 
+        SettlementSave.Apply();
+        SettlerSave.ApplyAll(worldMap, settlerPrefabs);
+        SettlerSave.SpawnStarting(settlerPrefabs, Vector2Int.zero);
+
         worldGenerator.OnWorldGenerated -= OnWorldReady;
+    }
+
+    private void OnDestroy()
+    {
+        SaveManager.OnBeforeSave -= SettlerSave.Capture;
+        SaveManager.OnBeforeSave -= SettlementSave.Capture;
     }
 
     private void OnApplicationPause(bool paused) { if (paused) SaveManager.Save(); }

@@ -126,7 +126,7 @@ GameObject:
   - component: {fileID: 3181962473427812506}
   - component: {fileID: 7576438008950548336}
   m_Layer: 0
-  m_Name: Hum
+  m_Name: Human
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

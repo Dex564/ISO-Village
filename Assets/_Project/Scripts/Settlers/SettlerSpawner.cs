@@ -22,6 +22,7 @@ public static class SettlerSpawner
             return null;
         }
 
+        settler.PrefabId = prefab.name;
         settler.SetStartCell(cell);
         return settler;
     }

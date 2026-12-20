@@ -45,6 +45,12 @@ public class Settler : MonoBehaviour
     private SettlerWorkStats stats;
     public SettlerWorkStats Stats => stats;
 
+    public string Id { get; private set; } = Guid.NewGuid().ToString("N");
+    public string PrefabId { get; set; }
+    public ResourceNode TargetNode => targetNode;
+
+    private Vector2Int? pendingTargetCell;
+
     public Vector2Int CellPos { get; private set; }
 
     public BuildingInteractable AssignedWorkplace { get; private set; }
@@ -138,6 +144,26 @@ public class Settler : MonoBehaviour
     public void SetStartCell(Vector2Int cell)
     {
         startCell = cell;
+        CellPos = cell;
+    }
+
+    public void ApplySavedState(SettlerState s)
+    {
+        Id = s.id;
+        settlerName = s.displayName;
+        skills.Load(s.skills);
+        skills.EnsureFor(race);
+
+        if (s.hasTarget) pendingTargetCell = s.targetCell;
+    }
+
+    private void RestoreTarget(WorldMap map, Vector2Int cell)
+    {
+        Cell c = map.GetCell(cell);
+        if (c == null || c.Occupant == null) return;
+
+        ResourceNode node = c.Occupant.GetComponent<ResourceNode>();
+        if (node != null) Mine(node);
     }
 
     private void Awake()
@@ -190,6 +216,13 @@ public class Settler : MonoBehaviour
         transform.position = map.CellToWorld(CellPos);
         initialized = true;
         UpdateAnimator(false);
+
+        if (pendingTargetCell.HasValue)
+        {
+            RestoreTarget(map, pendingTargetCell.Value);
+            pendingTargetCell = null;
+        }
+
         return true;
     }
 

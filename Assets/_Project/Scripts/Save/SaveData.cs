@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-[Serializable] public class ResourceEntry { public ResourceType type; public int amount; }
-
 [Serializable]
 public class WorldMeta
 {
@@ -31,7 +29,13 @@ public class SaveData
     public List<ResourceNodeState> resourceNodes = new();
 
     public List<PlacedBuildingData> buildings = new();
+
+    public int townHallLevel = 1;
+    public bool startSettlersSpawned;
+    public List<SettlerState> settlers = new();
 }
+
+[Serializable] public class ResourceEntry { public ResourceType type; public int amount; }
 
 [Serializable]
 public class PlacedBuildingData
@@ -42,4 +46,21 @@ public class PlacedBuildingData
     public int footprintX;
     public int footprintY;
     public bool flipped;
+}
+
+[Serializable]
+public class SettlerState
+{
+    public string id;
+    public string prefabId;
+    public string displayName;
+    public Vector2Int cell;
+
+    public bool hasTarget;
+    public Vector2Int targetCell;
+
+    public bool hasWorkplace;
+    public Vector2Int workplaceCell;
+
+    public List<SkillState> skills = new();
 }

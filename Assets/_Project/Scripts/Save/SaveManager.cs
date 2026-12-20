@@ -12,6 +12,7 @@ public static class SaveManager
     public static string CurrentWorldId { get; private set; } = null;
 
     public static event Action OnLoaded;
+    public static event Action OnBeforeSave;
 
     private static string SavesDir => Path.Combine(Application.persistentDataPath, SaveFolder);
     private static string IndexPath => Path.Combine(SavesDir, IndexFile);
@@ -100,6 +101,7 @@ public static class SaveManager
         if (string.IsNullOrEmpty(CurrentWorldId)) return;
         try
         {
+            OnBeforeSave?.Invoke();
             Directory.CreateDirectory(SavesDir);
             WriteAtomic(WorldPath(CurrentWorldId), JsonUtility.ToJson(Current, true));
             Debug.Log("[Save] Сохранено");

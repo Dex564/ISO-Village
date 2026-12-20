@@ -88,4 +88,20 @@ public class SettlerSkills
         if (s.level >= maxLevel) s.xp = 0f;
         return leveledUp;
     }
+
+    public List<SkillState> Snapshot()
+    {
+        var copy = new List<SkillState>();
+        foreach (SkillState s in states)
+            copy.Add(new SkillState { skill = s.skill, level = s.level, xp = s.xp });
+        return copy;
+    }
+
+    public void Load(List<SkillState> saved)
+    {
+        states.Clear();
+        if (saved == null) return;
+        foreach (SkillState s in saved)
+            states.Add(new SkillState { skill = s.skill, level = s.level, xp = s.xp });
+    }
 }
