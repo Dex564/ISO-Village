@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using UnityEngine;
 
@@ -69,11 +69,10 @@ public class TavernBuilding : BuildingInteractable
         );
         if (!paid) return false;
 
-        WorldMap map = WorldMap.Instance;
         Vector2Int spawnCell = OriginCell + Vector2Int.down;
-        Vector3 worldPos = map != null ? map.CellToWorld(spawnCell) : transform.position;
 
-        GameObject go = Instantiate(option.prefab, worldPos, Quaternion.identity);
+        GameObject go = SettlerSpawner.SettlerInstantiate(option.prefab, spawnCell, Quaternion.identity);
+
         if (option.randomNames != null && option.randomNames.Length > 0)
             go.name = option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)];
 

@@ -8,8 +8,6 @@ public class Settler : MonoBehaviour
 
     public static readonly List<Settler> All = new List<Settler>();
 
-    private const int FallbackMaxLevel = 3;
-
     private static readonly int XHash = Animator.StringToHash("X");
     private static readonly int YHash = Animator.StringToHash("Y");
     private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
@@ -26,7 +24,7 @@ public class Settler : MonoBehaviour
     [SerializeField] private SettlerSkills skills = new SettlerSkills();
 
     [Header("Движение")]
-    [SerializeField] private float fallbackMoveSpeed = 1.5f;
+    [SerializeField] private float moveSpeed = -1;
     [SerializeField] private Vector2Int startCell = Vector2Int.zero;
 
     [Header("Работа")]
@@ -73,7 +71,7 @@ public class Settler : MonoBehaviour
         }
     }
 
-    private float MoveSpeed => race != null ? race.moveSpeed : fallbackMoveSpeed;
+    private float MoveSpeed => moveSpeed < 0 ? race.moveSpeed : moveSpeed;
 
     private State state = State.Idle;
     private bool initialized;
@@ -95,7 +93,7 @@ public class Settler : MonoBehaviour
 
     public int GetMaxLevel(WorkSkill skill)
     {
-        return race != null ? race.GetMaxLevel(skill) : FallbackMaxLevel;
+        return race.GetMaxLevel(skill);
     }
 
     public bool CanWork(ResourceNodeData resource)
