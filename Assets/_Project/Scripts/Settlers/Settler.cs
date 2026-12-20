@@ -135,6 +135,11 @@ public class Settler : MonoBehaviour
         StopWork();
     }
 
+    public void SetStartCell(Vector2Int cell)
+    {
+        startCell = cell;
+    }
+
     private void Awake()
     {
         if (race == null) Debug.LogWarning($"Settler {name}: не назначена раса, навыки будут по умолчанию.");

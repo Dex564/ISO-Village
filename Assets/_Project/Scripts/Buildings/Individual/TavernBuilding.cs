@@ -63,18 +63,23 @@ public class TavernBuilding : BuildingInteractable
 
         HireOption option = hireOptions[optionIndex];
 
+        if (!SettlerSpawner.TryFindFreeCellNear(OriginCell, 6, out Vector2Int spawnCell))
+        {
+            Debug.Log("Таверна: нет свободного места для нового поселенца.");
+            return false;
+        }
+
         bool paid = ResourceService.TrySpend(
             new(ResourceType.Coins, option.coinsCost),
             new(ResourceType.Bread, option.breadCost)
         );
         if (!paid) return false;
 
-        Vector2Int spawnCell = OriginCell + Vector2Int.down;
-
-        GameObject go = SettlerSpawner.SettlerInstantiate(option.prefab, spawnCell, Quaternion.identity);
+        Settler settler = SettlerSpawner.Spawn(option.prefab, spawnCell);
+        if (settler == null) return false;
 
         if (option.randomNames != null && option.randomNames.Length > 0)
-            go.name = option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)];
+            settler.name = option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)];
 
         return true;
     }

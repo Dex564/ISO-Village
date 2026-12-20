@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: TownHall
   m_EditorClassIdentifier: Assembly-CSharp::BuildingData
   buildingNameID: Building
-  buildingName: "\u0417\u0434\u0430\u043D\u0438\u0435"
+  buildingName: "\u0420\u0430\u0442\u0443\u0448\u0430"
   buildingPrefab: {fileID: 1653871558048534371, guid: c86a9ad73aeba7f45ad405fd234a9e24, type: 3}
   footprint: {x: 3, y: 4}
   requiredTownHallLevel: 1

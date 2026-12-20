@@ -1,20 +1,53 @@
 ﻿using UnityEngine;
 
-public class SettlerSpawner : MonoBehaviour
+public static class SettlerSpawner
 {
-    public static GameObject SettlerInstantiate(GameObject prefab, Vector2Int pos, Quaternion rotation)
+    public static Settler Spawn(GameObject prefab, Vector2Int cell)
     {
         if (prefab == null) return null;
 
         WorldMap map = WorldMap.Instance;
-        if (!map.InBounds(pos) || map == null) return null;
+        if (map == null || !map.InBounds(cell)) return null;
 
-        Cell cell = map.GetCell(pos);
-        if (cell == null || cell.IsOccupied) return null;
+        Cell c = map.GetCell(cell);
+        if (c == null || !c.Walkable) return null;
 
-        Vector3 worldPos = map.CellToWorld(pos);
+        GameObject go = Object.Instantiate(prefab, map.CellToWorld(cell), Quaternion.identity);
 
-        GameObject settler = Instantiate(prefab, worldPos, rotation);
+        Settler settler = go.GetComponent<Settler>();
+        if (settler == null)
+        {
+            Debug.LogError($"SettlerSpawner: на префабе {prefab.name} нет компонента Settler.");
+            Object.Destroy(go);
+            return null;
+        }
+
+        settler.SetStartCell(cell);
         return settler;
+    }
+
+    public static bool TryFindFreeCellNear(Vector2Int center, int maxRadius, out Vector2Int result)
+    {
+        result = default;
+        WorldMap map = WorldMap.Instance;
+        if (map == null) return false;
+
+        for (int r = 1; r <= maxRadius; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dy = -r; dy <= r; dy++)
+                {
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != r) continue;
+
+                    Vector2Int p = center + new Vector2Int(dx, dy);
+                    if (!map.InBounds(p)) continue;
+
+                    Cell c = map.GetCell(p);
+                    if (c != null && c.Walkable) { result = p; return true; }
+                }
+            }
+        }
+        return false;
     }
 }
