@@ -16,6 +16,10 @@ public class WorldMeta
 [Serializable]
 public class SaveData
 {
+    public string worldName;
+    public int seed = 0;
+    public string lastPlayed;
+
     public List<ResourceEntry> resources = new()
     {
         new() { type = ResourceType.Coins,    amount = 100 },
@@ -23,10 +27,9 @@ public class SaveData
         new() { type = ResourceType.Stone,    amount = 50 },
         new() { type = ResourceType.Crystals, amount = 0 },
     };
+
     public List<ResourceNodeState> resourceNodes = new();
-    public string worldName;
-    public int seed = 0;
-    public string lastPlayed;
+
     public List<PlacedBuildingData> buildings = new();
 }
 

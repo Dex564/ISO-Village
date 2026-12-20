@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-[CreateAssetMenu(fileName = "NewResource", menuName = "Colony/Resource Node Data")]
+[CreateAssetMenu(fileName = "NewResource", menuName = "Placement/Resource Node Data")]
 public class ResourceNodeData : ScriptableObject
 {
     [Header("Идентификация")]
