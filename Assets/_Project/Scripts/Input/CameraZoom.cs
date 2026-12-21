@@ -10,7 +10,7 @@ public class CameraZoom : MonoBehaviour
     public float minSize = 2f;
 
     [Tooltip("Max zoom")]
-    public float maxSize = 8f;
+    public float maxSize = 32f;
 
     [Tooltip("Zoom smooth")]
     public float smoothTime = 0.05f;

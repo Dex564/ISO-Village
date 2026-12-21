@@ -296,7 +296,7 @@ MonoBehaviour:
   berryBushPrefab: {fileID: 8680639562542733879, guid: fabf92eec9e8a54458203dfd012ffdcb, type: 3}
   berryBushData: {fileID: 11400000, guid: 602d048107f1125499cb2530b413d155, type: 2}
   berryChance: 0.04
-  size: 200
+  size: 500
   useRandomSeed: 1
   startRadius: 3
   guaranteedStonesRadius: 30
@@ -380,7 +380,7 @@ MonoBehaviour:
   selectMouseButton: 0
   cancelKey: 27
   removeModifier: 306
-  maxAreaCells: 3000
+  maxAreaCells: 4096
   targetColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   removeColor: {r: 1, g: 0.35, b: 0.35, a: 0.55}
 --- !u!114 &283454182
@@ -1767,7 +1767,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CameraZoom
   zoomSpeed: 5
   minSize: 2
-  maxSize: 8
+  maxSize: 15
   smoothTime: 0.05
 --- !u!114 &1883170512
 MonoBehaviour:

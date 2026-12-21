@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public abstract class BuildingInteractable : MonoBehaviour
 {
@@ -14,12 +14,26 @@ public abstract class BuildingInteractable : MonoBehaviour
     public WorkSkill RequiredSkill => requiredSkill;
     public Settler AssignedWorker { get; private set; }
 
-    public Vector2Int OriginCell { get; private set; }
+
+
+    public Vector2Int Origin { get; private set; }
+    public Vector2Int Footprint { get; private set; } = Vector2Int.one;
+
+    public void Init(Vector2Int origin, Vector2Int footprint)
+    {
+        Origin = origin;
+        Footprint = footprint;
+    }
 
     protected virtual void Start()
     {
         WorldMap map = WorldMap.Instance;
-        if (map != null) OriginCell = map.WorldToCell(transform.position);
+    }
+
+    public bool IsAdjacent(Vector2Int cell)
+    {
+        return cell.x >= Origin.x - 1 && cell.x <= Origin.x + Footprint.x &&
+               cell.y >= Origin.y - 1 && cell.y <= Origin.y + Footprint.y;
     }
 
     public bool AssignWorker(Settler settler)

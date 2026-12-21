@@ -18,16 +18,22 @@ public static class Pathfinder
         Cell goalCell = map.GetCell(goal);
         if (goalCell == null || !goalCell.Walkable) return null;
 
-        return Search(map, start, goal, false);
+        return Search(map, start, goal, false, Vector2Int.one);
     }
 
     public static List<Vector2Int> FindPathToNeighbour(WorldMap map, Vector2Int start, Vector2Int target)
     {
         if (map == null || !map.InBounds(start) || !map.InBounds(target)) return null;
-        return Search(map, start, target, true);
+        return Search(map, start, target, true, Vector2Int.one);
     }
 
-    private static List<Vector2Int> Search(WorldMap map, Vector2Int start, Vector2Int target, bool toNeighbour)
+    public static List<Vector2Int> FindPathToArea(WorldMap map, Vector2Int start, Vector2Int areaOrigin, Vector2Int areaSize)
+    {
+        if (map == null || !map.InBounds(start) || !map.InBounds(areaOrigin)) return null;
+        return Search(map, start, areaOrigin, true, areaSize);
+    }
+
+    private static List<Vector2Int> Search(WorldMap map, Vector2Int start, Vector2Int target, bool toNeighbour, Vector2Int areaSize)
     {
         int size = map.Size;
         Vector2Int origin = map.Origin;
@@ -43,18 +49,23 @@ public static class Pathfinder
         float maxStep = 0f;
         for (int i = 0; i < Dirs.Length; i++) maxStep = Mathf.Max(maxStep, Dist(Dirs[i]));
 
+        Vector2Int max = target + areaSize - Vector2Int.one;
+
         bool IsGoal(Vector2Int p)
         {
             if (!toNeighbour) return p == target;
 
-            Vector2Int d = p - target;
-            return p != target && Mathf.Abs(d.x) <= 1 && Mathf.Abs(d.y) <= 1;
+            bool inside = p.x >= target.x && p.x <= max.x && p.y >= target.y && p.y <= max.y;
+            bool near = p.x >= target.x - 1 && p.x <= max.x + 1 && p.y >= target.y - 1 && p.y <= max.y + 1;
+            return near && !inside;
         }
 
         float Heuristic(Vector2Int p)
         {
-            float d = Dist(target - p);
-            return toNeighbour ? Mathf.Max(0f, d - maxStep) : d;
+            if (!toNeighbour) return Dist(target - p);
+
+            var nearest = new Vector2Int(Mathf.Clamp(p.x, target.x, max.x), Mathf.Clamp(p.y, target.y, max.y));
+            return Mathf.Max(0f, Dist(nearest - p) - maxStep);
         }
 
         if (IsGoal(start)) return new List<Vector2Int>();

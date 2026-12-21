@@ -340,17 +340,20 @@ public class Settler : MonoBehaviour
 
     private void UpdateWorkplaceBehavior()
     {
-        if (AssignedWorkplace == null) return;
+        BuildingInteractable b = AssignedWorkplace;
+        if (b == null) return;
 
-        List<Vector2Int> newPath = Pathfinder.FindPathToNeighbour(WorldMap.Instance, CellPos, AssignedWorkplace.OriginCell);
-        if (newPath != null && newPath.Count > 0)
+        if (b.IsAdjacent(CellPos))
         {
-            BeginPath(newPath);
+            b.TickWork(this, Time.deltaTime);
+            return;
         }
-        else
-        {
-            AssignedWorkplace.TickWork(this, Time.deltaTime);
-        }
+
+        if (Time.time < nextJobCheck) return;
+        nextJobCheck = Time.time + jobCheckInterval;
+
+        List<Vector2Int> p = Pathfinder.FindPathToArea(WorldMap.Instance, CellPos, b.Origin, b.Footprint);
+        if (p != null && p.Count > 0) BeginPath(p);
     }
 
     private void BeginPath(List<Vector2Int> newPath)

@@ -63,7 +63,7 @@ public class TavernBuilding : BuildingInteractable
 
         HireOption option = hireOptions[optionIndex];
 
-        if (!SettlerSpawner.TryFindFreeCellNear(OriginCell, 6, out Vector2Int spawnCell))
+        if (!SettlerSpawner.TryFindFreeCellNear(Origin, 6, out Vector2Int spawnCell))
         {
             Debug.Log("Таверна: нет свободного места для нового поселенца.");
             return false;

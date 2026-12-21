@@ -103,7 +103,7 @@ GameObject:
   - component: {fileID: 97432838439854357}
   - component: {fileID: 8577568420162145629}
   m_Layer: 3
-  m_Name: Ratusha
+  m_Name: Townhall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

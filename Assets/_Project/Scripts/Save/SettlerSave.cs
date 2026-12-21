@@ -21,7 +21,7 @@ public static class SettlerSave
             if (s.HasAssignedWorkplace)
             {
                 state.hasWorkplace = true;
-                state.workplaceCell = s.AssignedWorkplace.OriginCell;
+                state.workplaceCell = s.AssignedWorkplace.Origin;
             }
             else if (s.TargetNode != null && !s.TargetNode.IsDepleted)
             {

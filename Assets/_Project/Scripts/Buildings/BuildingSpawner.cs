@@ -69,6 +69,7 @@ public class BuildingSpawner : MonoBehaviour
             building.transform.localScale = scale;
 
             map.Occupy(origin, footprint, building);
+            building.GetComponentInChildren<BuildingInteractable>()?.Init(origin, footprint);
         }
     }
 

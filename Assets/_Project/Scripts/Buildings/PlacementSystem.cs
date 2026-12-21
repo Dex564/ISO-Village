@@ -183,7 +183,7 @@ public class PlacementSystem : MonoBehaviour
     private Vector2Int GetOrigin(WorldMap map, Vector2Int footprint)
     {
         Vector3 mouseWorld = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-        return map.WorldToCell(mouseWorld);   // клетка под мышью = нижняя клетка здания
+        return map.WorldToCell(mouseWorld);
     }
 
     private static Vector3 GetCenter(WorldMap map, Vector2Int origin, Vector2Int footprint)
@@ -207,6 +207,7 @@ public class PlacementSystem : MonoBehaviour
         ApplyFlip(building);
 
         map.Occupy(origin, footprint, building);
+        building.GetComponentInChildren<BuildingInteractable>()?.Init(origin, footprint);
 
         buildingManager.RegisterPlaced(data, origin, footprint, flipped);
     }
