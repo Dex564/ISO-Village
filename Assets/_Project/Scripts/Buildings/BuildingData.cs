@@ -20,4 +20,9 @@ public class BuildingData : ScriptableObject
     [Min(0)] public int coins = 0;
     [Min(0)] public int wood = 0;
     [Min(0)] public int stone = 0;
+
+    [Header("UI")]
+    public string displayName;
+    [TextArea] public string description;
+    public Sprite icon;
 }

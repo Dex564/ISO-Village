@@ -12,6 +12,7 @@ public class PlacementSystem : MonoBehaviour
     [SerializeField] private Camera mainCamera;
     [SerializeField] private Transform buildingsParent;
     [SerializeField] private BuildingSpawner buildingManager;
+    [SerializeField] private BuildModeBar buildModeBar;
 
     [Header("Ghost")]
     [SerializeField, Range(0f, 1f)] private float ghostAlpha = 0.6f;
@@ -156,12 +157,14 @@ public class PlacementSystem : MonoBehaviour
         isPlacing = true;
         flipped = false;
         BuildGhost();
+        ShowBuildBar();
     }
 
     public void StopPlacing()
     {
         isPlacing = false;
         DestroyGhost();
+        if (buildModeBar != null) buildModeBar.Hide();
     }
 
     private void CycleBuilding(int delta)
@@ -169,7 +172,11 @@ public class PlacementSystem : MonoBehaviour
         currentIndex = (currentIndex + delta) % availableBuildings.Length;
         if (currentIndex < 0) currentIndex += availableBuildings.Length;
 
-        if (isPlacing) BuildGhost();
+        if (isPlacing)
+        {
+            BuildGhost();
+            UpdateBuildBar();
+        }
     }
 
     private Vector2Int GetFootprint()
@@ -281,6 +288,35 @@ public class PlacementSystem : MonoBehaviour
                 baseColor.g * tint.g,
                 baseColor.b * tint.b,
                 baseColor.a);
+        }
+    }
+
+    private void ShowBuildBar()
+    {
+        if (buildModeBar == null || CurrentBuilding == null) return;
+        GetBuildingUIInfo(CurrentBuilding, out string title, out string desc, out Sprite icon);
+        buildModeBar.Show(title, desc, icon);
+    }
+
+    private void UpdateBuildBar()
+    {
+        if (buildModeBar == null || CurrentBuilding == null) return;
+        GetBuildingUIInfo(CurrentBuilding, out string title, out string desc, out Sprite icon);
+        buildModeBar.UpdateInfo(title, desc, icon);
+    }
+
+    private static void GetBuildingUIInfo(BuildingData data, out string title, out string desc, out Sprite icon)
+    {
+        title = !string.IsNullOrEmpty(data.displayName) ? data.displayName : data.buildingNameID;
+        desc = !string.IsNullOrEmpty(data.description)
+            ? data.description
+            : $"Монеты: {data.coins}  •  Дерево: {data.wood}  •  Камень: {data.stone}";
+
+        icon = data.icon;
+        if (icon == null && data.buildingPrefab != null)
+        {
+            var sr = data.buildingPrefab.GetComponentInChildren<SpriteRenderer>();
+            if (sr != null) icon = sr.sprite;
         }
     }
 }
