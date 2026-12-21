@@ -125,6 +125,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3181962473427812506}
   - component: {fileID: 7576438008950548336}
+  - component: {fileID: 2758283309009722919}
   m_Layer: 0
   m_Name: Human
   m_TagString: Untagged
@@ -164,10 +165,30 @@ MonoBehaviour:
   race: {fileID: 11400000, guid: f3f43faf0d3d4004d92c3d9072f6aabc, type: 2}
   skills:
     states: []
-  fallbackMoveSpeed: 1.5
+  moveSpeed: -1
   startCell: {x: 0, y: 0}
   autoWork: 1
   jobCheckInterval: 0.75
   manualOverrideSeconds: 3
   animator: {fileID: 7562967451966478689}
   drawPath: 1
+--- !u!114 &2758283309009722919
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6763883250832565338}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bcb3aa1747a82e641aeb7fd527300eca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MiningProgressBar
+  settler: {fileID: 0}
+  offset: {x: 0, y: 0.5, z: 0}
+  size: {x: 0.7, y: 0.1}
+  padding: 0.02
+  bgColor: {r: 0.1, g: 0.1, b: 0.1, a: 0.85}
+  fillColor: {r: 0.95, g: 0.78, b: 0.2, a: 1}
+  sortingLayerName: Overlay
+  sortingOrder: 50

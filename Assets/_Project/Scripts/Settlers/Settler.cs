@@ -77,6 +77,18 @@ public class Settler : MonoBehaviour
         }
     }
 
+    public bool IsMining => state == State.Mining && targetNode != null;
+    public ResourceNode MiningTarget => targetNode;
+    public float MiningProgress
+    {
+        get
+        {
+            if (!IsMining || targetNode.Data == null) return 0f;
+            float seconds = targetNode.Data.GetWorkSeconds(SkillSpeed(targetNode.Data));
+            return seconds > 0.0001f ? Mathf.Clamp01(mineTimer / seconds) : 0f;
+        }
+    }
+
     private float MoveSpeed => moveSpeed < 0 ? race.moveSpeed : moveSpeed;
 
     private State state = State.Idle;

@@ -125,6 +125,7 @@ GameObject:
   m_Component:
   - component: {fileID: 925903526389338935}
   - component: {fileID: 7366854565820504267}
+  - component: {fileID: 1322000248559660691}
   m_Layer: 0
   m_Name: Dwarf
   m_TagString: Untagged
@@ -167,10 +168,30 @@ MonoBehaviour:
     - skill: 0
       level: 1
       xp: 0
-  fallbackMoveSpeed: 1.5
+  moveSpeed: -1
   startCell: {x: 0, y: 0}
   autoWork: 1
   jobCheckInterval: 0.75
   manualOverrideSeconds: 3
   animator: {fileID: 1251492819399171561}
   drawPath: 0
+--- !u!114 &1322000248559660691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5806986258715344082}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bcb3aa1747a82e641aeb7fd527300eca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MiningProgressBar
+  settler: {fileID: 0}
+  offset: {x: 0, y: 0.5, z: 0}
+  size: {x: 0.7, y: 0.1}
+  padding: 0.02
+  bgColor: {r: 0.1, g: 0.1, b: 0.1, a: 0.85}
+  fillColor: {r: 0.95, g: 0.78, b: 0.2, a: 1}
+  sortingLayerName: Overlay
+  sortingOrder: 50
