@@ -287,20 +287,21 @@ MonoBehaviour:
   grassNoiseScale: 0.12
   grassVariantThreshold: 0.55
   stonePrefab: {fileID: 3783952792775214394, guid: ae8a573e9d35ecd4a8296b971dc1f63c, type: 3}
+  stoneData: {fileID: 11400000, guid: 860b8a76a3c608442acea3bd99206f12, type: 2}
+  stoneChance: 0.35
   stoneNoiseScale: 0.1
   stoneNoiseThreshold: 0.6
-  stoneChance: 0.35
   stoneAnchor: 2
   stoneJitter: 0
-  stoneData: {fileID: 11400000, guid: 860b8a76a3c608442acea3bd99206f12, type: 2}
   berryBushPrefab: {fileID: 8680639562542733879, guid: fabf92eec9e8a54458203dfd012ffdcb, type: 3}
   berryBushData: {fileID: 11400000, guid: 602d048107f1125499cb2530b413d155, type: 2}
   berryChance: 0.04
+  treePrefab: {fileID: 5046732426117217895, guid: aa530d2d6b458f74ebcc1451f85c3c95, type: 3}
+  treeData: {fileID: 11400000, guid: 8414c7ce156998645abb7d801917b606, type: 2}
+  treeChance: 0.15
   size: 500
   useRandomSeed: 1
   startRadius: 3
-  guaranteedStonesRadius: 30
-  guaranteedStonesCount: 4
 --- !u!114 &262334749
 MonoBehaviour:
   m_ObjectHideFlags: 0
