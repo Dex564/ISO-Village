@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 public static class PixelUiStyle
 {
-    private const float PixelsPerUnit = 100f / 3f; // 1 пиксель спрайта = 3 px на Canvas (1920x1080)
+    private const float PixelsPerUnit = 100f / 3f;
 
     private static Sprite panelSprite;
     private static Sprite insetSprite;
@@ -154,7 +154,6 @@ public static class PixelUiStyle
         const int size = 16;
         var tex = NewPixelTexture(size);
 
-        // Нейтральные оттенки серого, чтобы Image.color окрашивал кнопку целиком с сохранением пиксельного объёма
         Color clear = new Color(0f, 0f, 0f, 0f);
         Color outer = new Color(0.14f, 0.14f, 0.14f, 1f);
         Color bevelLight = new Color(1.00f, 1.00f, 1.00f, 1f);

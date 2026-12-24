@@ -25,14 +25,16 @@ public class CameraZoom : MonoBehaviour
 
     void Update()
     {
-        float scroll = Input.GetAxis("Mouse ScrollWheel");
-
-        if (Mathf.Abs(scroll) > 0.01f)
+        if (!BuildingInteractionUI.IsAnyOpen)
         {
-            targetSize -= scroll * zoomSpeed;
-            targetSize = Mathf.Clamp(targetSize, minSize, maxSize);
-        }
+            float scroll = Input.GetAxis("Mouse ScrollWheel");
 
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                targetSize -= scroll * zoomSpeed;
+                targetSize = Mathf.Clamp(targetSize, minSize, maxSize);
+            }
+        }
         if (smoothTime > 0f)
         {
             cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, targetSize, ref velocity, smoothTime);

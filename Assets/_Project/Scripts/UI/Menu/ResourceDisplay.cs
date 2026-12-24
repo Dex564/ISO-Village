@@ -94,7 +94,6 @@ public class ResourceDisplay : MonoBehaviour
         frameGo.transform.SetParent(originalParent, false);
         frameGo.transform.SetSiblingIndex(siblingIndex);
 
-        // Жёсткая привязка к верхнему левому углу, чтобы панель росла только вниз
         var frameRect = (RectTransform)frameGo.transform;
         frameRect.anchorMin = new Vector2(0f, 1f);
         frameRect.anchorMax = new Vector2(0f, 1f);
@@ -117,10 +116,8 @@ public class ResourceDisplay : MonoBehaviour
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
 
-        // Отключаем перенос строк, чтобы текст не ломался
         label.textWrappingMode = TextWrappingModes.NoWrap;
 
-        // Сохраняем минимальную ширину панели с учётом отступов (22 + 22 = 44)
         var labelLayout = label.GetComponent<LayoutElement>() ?? label.gameObject.AddComponent<LayoutElement>();
         labelLayout.minWidth = Mathf.Max(0f, minPanelWidth - layout.padding.horizontal);
 

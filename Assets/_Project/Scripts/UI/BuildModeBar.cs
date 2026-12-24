@@ -16,11 +16,7 @@ public class BuildModeBar : MonoBehaviour
 
     [Header("Текст подсказки")]
     [SerializeField]
-    private string controlsHint =
-        "<color=#FFD27D>[ЛКМ]</color> Поставить   •   " +
-        "<color=#FFD27D>[Q / E]</color> Выбор   •   " +
-        "<color=#FFD27D>[R]</color> Повернуть   •   " +
-        "<color=#FFD27D>[B]</color> Выйти";
+    private string controlsHint = "<color=#FFD27D>[ЛКМ]</color> Поставить   •   " + "<color=#FFD27D>[Q / E]</color> Выбор   •   " + "<color=#FFD27D>[R]</color> Повернуть   •   " + "<color=#FFD27D>[B]</color> Выйти";
 
     private CanvasGroup canvasGroup;
     private float targetAlpha;

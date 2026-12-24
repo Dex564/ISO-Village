@@ -18,13 +18,11 @@ public class SelectionOverlay : MonoBehaviour
             Debug.LogWarning($"SelectionOverlay: слой '{sortingLayerName}' не найден, подсветка будет на Default.");
     }
 
-    /// <summary>Начать новую перерисовку.</summary>
     public void Begin()
     {
         used = 0;
     }
 
-    /// <summary>Подсветить клетку. filled = заливка, иначе контур.</summary>
     public void Add(Vector2Int cell, Color color, bool filled)
     {
         WorldMap map = WorldMap.Instance;
@@ -38,7 +36,6 @@ public class SelectionOverlay : MonoBehaviour
         sr.enabled = true;
     }
 
-    /// <summary>Закончить перерисовку: неиспользованные спрайты прячутся.</summary>
     public void End()
     {
         for (int i = used; i < pool.Count; i++) pool[i].enabled = false;

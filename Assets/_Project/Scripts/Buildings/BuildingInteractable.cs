@@ -32,8 +32,7 @@ public abstract class BuildingInteractable : MonoBehaviour
 
     public bool IsAdjacent(Vector2Int cell)
     {
-        return cell.x >= Origin.x - 1 && cell.x <= Origin.x + Footprint.x &&
-               cell.y >= Origin.y - 1 && cell.y <= Origin.y + Footprint.y;
+        return cell.x >= Origin.x - 1 && cell.x <= Origin.x + Footprint.x && cell.y >= Origin.y - 1 && cell.y <= Origin.y + Footprint.y;
     }
 
     public bool AssignWorker(Settler settler)
@@ -67,9 +66,7 @@ public abstract class BuildingInteractable : MonoBehaviour
     public virtual string GetStatusText()
     {
         if (!canAssignWorker) return "Пассивное здание";
-        return AssignedWorker != null
-            ? $"Рабочий: {AssignedWorker.DisplayName}"
-            : "Рабочий не назначен";
+        return AssignedWorker != null ? $"Рабочий: {AssignedWorker.DisplayName}" : "Рабочий не назначен";
     }
 
     protected virtual void OnDestroy()

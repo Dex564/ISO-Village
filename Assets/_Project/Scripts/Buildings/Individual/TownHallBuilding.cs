@@ -16,8 +16,6 @@ public class TownHallBuilding : BuildingInteractable
         if (cost == null)
             return $"Уровень поселения: {prog.TownHallLevel} (МАКС.)\nНаселение: {Settler.All.Count}/{prog.PopulationCap}";
 
-        return $"Уровень поселения: {prog.TownHallLevel} / {prog.MaxLevel}\n" +
-               $"Население: {Settler.All.Count}/{prog.PopulationCap}\n" +
-               $"Улучшение: {cost.coins} монет, {cost.wood} дерева, {cost.stone} камня";
+        return $"Уровень поселения: {prog.TownHallLevel} / {prog.MaxLevel}\n" + $"Население: {Settler.All.Count}/{prog.PopulationCap}\n" + $"Улучшение: {cost.coins} монет, {cost.wood} дерева, {cost.stone} камня";
     }
 }

@@ -120,9 +120,7 @@ public class PlacementSystem : MonoBehaviour
     {
         if (data == null) return false;
 
-        return ResourceService.Get(ResourceType.Coins) >= data.coins
-            && ResourceService.Get(ResourceType.Wood) >= data.wood
-            && ResourceService.Get(ResourceType.Stone) >= data.stone;
+        return ResourceService.Get(ResourceType.Coins) >= data.coins && ResourceService.Get(ResourceType.Wood) >= data.wood && ResourceService.Get(ResourceType.Stone) >= data.stone;
     }
 
     private bool HasEnoughSpacing(WorldMap map, Vector2Int origin, Vector2Int footprint)
@@ -283,11 +281,7 @@ public class PlacementSystem : MonoBehaviour
             if (ghostRenderers[i] == null) continue;
 
             Color baseColor = ghostBaseColors[i];
-            ghostRenderers[i].color = new Color(
-                baseColor.r * tint.r,
-                baseColor.g * tint.g,
-                baseColor.b * tint.b,
-                baseColor.a);
+            ghostRenderers[i].color = new Color(baseColor.r * tint.r, baseColor.g * tint.g, baseColor.b * tint.b, baseColor.a);
         }
     }
 
@@ -308,9 +302,7 @@ public class PlacementSystem : MonoBehaviour
     private static void GetBuildingUIInfo(BuildingData data, out string title, out string desc, out Sprite icon)
     {
         title = !string.IsNullOrEmpty(data.displayName) ? data.displayName : data.buildingNameID;
-        desc = !string.IsNullOrEmpty(data.description)
-            ? data.description
-            : $"Монеты: {data.coins}  •  Дерево: {data.wood}  •  Камень: {data.stone}";
+        desc = !string.IsNullOrEmpty(data.description) ? data.description : $"Монеты: {data.coins}  •  Дерево: {data.wood}  •  Камень: {data.stone}";
 
         icon = data.icon;
         if (icon == null && data.buildingPrefab != null)

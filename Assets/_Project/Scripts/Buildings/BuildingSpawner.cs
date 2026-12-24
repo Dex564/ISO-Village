@@ -56,9 +56,7 @@ public class BuildingSpawner : MonoBehaviour
             }
 
             Vector2Int origin = new(b.originX, b.originY);
-            Vector2Int footprint = new(
-                Mathf.Max(1, b.footprintX),
-                Mathf.Max(1, b.footprintY));
+            Vector2Int footprint = new(Mathf.Max(1, b.footprintX), Mathf.Max(1, b.footprintY));
 
             Vector3 center = GetCenter(map, origin, footprint);
             GameObject building = Instantiate(data.buildingPrefab, center, Quaternion.identity, buildingsParent);

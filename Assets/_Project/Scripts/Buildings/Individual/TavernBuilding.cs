@@ -84,7 +84,6 @@ public class TavernBuilding : BuildingInteractable
         return true;
     }
 
-    // Оставлены для совместимости, чтобы старый UI не сломался сразу
     public bool CanHire(out string reason) => CanHire(0, out reason);
     public bool TryHireSettler() => TryHireSettler(0);
 
