@@ -107,8 +107,6 @@ public class Settler : MonoBehaviour
 
     private Vector2 facing = new Vector2(0f, -1f);
 
-    public event Action<Settler, WorkSkill, int> OnSkillLevelUp;
-
     public int GetMaxLevel(WorkSkill skill)
     {
         return race.GetMaxLevel(skill);
@@ -134,7 +132,7 @@ public class Settler : MonoBehaviour
         if (skills.AddXp(resource.skill, xp, GetMaxLevel(resource.skill)))
         {
             int newLevel = skills.GetLevel(resource.skill);
-            OnSkillLevelUp?.Invoke(this, resource.skill, newLevel);
+            ScreenLog.Info($"Поселенец {DisplayName} повысил уровень навыка {resource.skill} до {newLevel}");
         }
     }
 
