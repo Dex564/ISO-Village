@@ -1,9 +1,10 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public class MiningProgressBar : MonoBehaviour
 {
     [Header("Настройки")]
     [SerializeField] private Settler settler;
+    [SerializeField] private string containerName = "MiningBars";
     [SerializeField] private bool autoAboveSprite = true;
     [SerializeField] private float topMargin = 0.15f;
     [SerializeField] private Vector3 offset = new Vector3(0f, 0.85f, 0f);
@@ -24,6 +25,7 @@ public class MiningProgressBar : MonoBehaviour
     private ResourceNode cachedTarget;
     private SpriteRenderer[] cachedTargetRenderers;
     private static Sprite whiteSprite;
+    private static Transform barsContainer;
 
     private void Awake()
     {
@@ -100,6 +102,7 @@ public class MiningProgressBar : MonoBehaviour
         EnsureWhiteSprite();
 
         barRoot = new GameObject($"MiningBar_{name}");
+        barRoot.transform.SetParent(GetBarsContainer(), false);
 
         var bg = new GameObject("BG");
         bg.transform.SetParent(barRoot.transform, false);
@@ -115,6 +118,20 @@ public class MiningProgressBar : MonoBehaviour
         fillRenderer.sprite = whiteSprite;
         fillRenderer.color = fillColor;
         ApplySorting(fillRenderer, 1);
+    }
+
+    private Transform GetBarsContainer()
+    {
+        if (barsContainer == null)
+        {
+            string rootName = string.IsNullOrWhiteSpace(containerName) ? "MiningBars" : containerName;
+            GameObject existing = GameObject.Find(rootName);
+            barsContainer = existing != null
+                ? existing.transform
+                : new GameObject(rootName).transform;
+        }
+
+        return barsContainer;
     }
 
     private void ApplySorting(SpriteRenderer sr, int orderOffset)

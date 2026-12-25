@@ -536,7 +536,7 @@ MonoBehaviour:
   treeChance: 0.15
   size: 500
   useRandomSeed: 1
-  startRadius: 3
+  startRadius: 8
 --- !u!114 &262334749
 MonoBehaviour:
   m_ObjectHideFlags: 0
