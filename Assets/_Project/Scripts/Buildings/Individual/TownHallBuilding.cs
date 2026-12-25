@@ -7,6 +7,20 @@ public class TownHallBuilding : BuildingInteractable
         canAssignWorker = false;
     }
 
+    protected override void Start()
+    {
+        base.Start();
+        if (SettlementProgression.Instance != null)
+            SettlementProgression.Instance.RegisterTownHall(this);
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (SettlementProgression.Instance != null)
+            SettlementProgression.Instance.UnregisterTownHall(this);
+    }
+
     public override string GetStatusText()
     {
         var prog = SettlementProgression.Instance;
@@ -16,6 +30,8 @@ public class TownHallBuilding : BuildingInteractable
         if (cost == null)
             return $"Уровень поселения: {prog.TownHallLevel} (МАКС.)\nНаселение: {Settler.All.Count}/{prog.PopulationCap}";
 
-        return $"Уровень поселения: {prog.TownHallLevel} / {prog.MaxLevel}\n" + $"Население: {Settler.All.Count}/{prog.PopulationCap}\n" + $"Улучшение: {cost.coins} монет, {cost.wood} дерева, {cost.stone} камня";
+        return $"Уровень поселения: {prog.TownHallLevel} / {prog.MaxLevel}\n" +
+               $"Население: {Settler.All.Count}/{prog.PopulationCap}\n" +
+               $"Улучшение: {cost.coins} монет, {cost.wood} дерева, {cost.stone} камня";
     }
 }

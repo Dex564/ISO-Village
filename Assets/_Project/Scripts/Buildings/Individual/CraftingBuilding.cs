@@ -4,9 +4,15 @@ public class CraftingBuilding : BuildingInteractable
 {
     [Header("Рецепт переработки")]
     [SerializeField] private ResourceType inputResource = ResourceType.Wheat;
-    [SerializeField] private int inputAmount = 2;
-    [SerializeField] private ResourceType outputResource = ResourceType.Bread;
-    [SerializeField] private int outputAmount = 1;
+    [Min(1)][SerializeField] private int inputAmount = 2;
+
+    [Header("Второй ресурс (0 = не нужен)")]
+    [SerializeField] private ResourceType secondInputResource = ResourceType.Wood;
+    [Min(0)][SerializeField] private int secondInputAmount = 0;
+
+    [Header("Результат")]
+    [SerializeField] private ResourceType outputResource = ResourceType.Food;
+    [Min(1)][SerializeField] private int outputAmount = 1;
     [SerializeField] private float craftSeconds = 6f;
 
     private float craftTimer;
@@ -16,7 +22,14 @@ public class CraftingBuilding : BuildingInteractable
     {
         if (!isCrafting)
         {
-            if (ResourceService.TrySpend(new ResourceService.ResourceCost[] { new(inputResource, inputAmount) }))
+            bool spent = secondInputAmount > 0
+                ? ResourceService.TrySpend(
+                    new ResourceService.ResourceCost(inputResource, inputAmount),
+                    new ResourceService.ResourceCost(secondInputResource, secondInputAmount))
+                : ResourceService.TrySpend(
+                    new ResourceService.ResourceCost(inputResource, inputAmount));
+
+            if (spent)
             {
                 isCrafting = true;
                 craftTimer = 0f;
@@ -42,7 +55,13 @@ public class CraftingBuilding : BuildingInteractable
     public override string GetStatusText()
     {
         if (!isCrafting)
-            return $"{base.GetStatusText()}\nОжидает сырьё: {inputAmount} {inputResource}";
+        {
+            string needed = secondInputAmount > 0
+                ? $"{inputAmount} {inputResource} и {secondInputAmount} {secondInputResource}"
+                : $"{inputAmount} {inputResource}";
+
+            return $"{base.GetStatusText()}\nОжидает сырьё: {needed}";
+        }
 
         float pct = Mathf.Clamp01(craftTimer / craftSeconds) * 100f;
         return $"{base.GetStatusText()}\nГотовит {outputResource}: {pct:0}%";

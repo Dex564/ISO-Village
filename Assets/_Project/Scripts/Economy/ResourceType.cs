@@ -1,12 +1,8 @@
 public enum ResourceType
 {
-    Coins,
-    Wood,
-    Stone,
-    Crystals,
-    Berries,
-    Wheat,
-    Bread,
-    Ore,
-    Metal
+    Coins = 0,
+    Wood = 1,
+    Stone = 2,
+    Food = 3,
+    Wheat = 4
 }

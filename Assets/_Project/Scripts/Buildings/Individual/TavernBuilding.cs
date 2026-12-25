@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [Serializable]
 public class HireOption
@@ -8,7 +9,8 @@ public class HireOption
     public string title = "Человек";
     public GameObject prefab;
     public int coinsCost = 25;
-    public int breadCost = 5;
+    [FormerlySerializedAs("breadCost")]
+    public int foodCost = 5;
     public string[] randomNames = { "Олаф", "Хельга", "Бьорн", "Астрид" };
 }
 
@@ -46,10 +48,9 @@ public class TavernBuilding : BuildingInteractable
             return false;
         }
 
-        if (ResourceService.Get(ResourceType.Coins) < option.coinsCost ||
-            ResourceService.Get(ResourceType.Bread) < option.breadCost)
+        if (ResourceService.Get(ResourceType.Coins) < option.coinsCost || ResourceService.Get(ResourceType.Food) < option.foodCost)
         {
-            reason = $"Нужно: {option.coinsCost} монет и {option.breadCost} хлеба.";
+            reason = $"Нужно: {option.coinsCost} монет и {option.foodCost} еды.";
             return false;
         }
 
@@ -69,10 +70,7 @@ public class TavernBuilding : BuildingInteractable
             return false;
         }
 
-        bool paid = ResourceService.TrySpend(
-            new(ResourceType.Coins, option.coinsCost),
-            new(ResourceType.Bread, option.breadCost)
-        );
+        bool paid = ResourceService.TrySpend(new(ResourceType.Coins, option.coinsCost),new(ResourceType.Food, option.foodCost));
         if (!paid) return false;
 
         Settler settler = SettlerSpawner.Spawn(option.prefab, spawnCell);
@@ -101,7 +99,7 @@ public class TavernBuilding : BuildingInteractable
             for (int i = 0; i < hireOptions.Length; i++)
             {
                 var opt = hireOptions[i];
-                sb.AppendLine($"{opt.title}: {opt.coinsCost} монет, {opt.breadCost} хлеба");
+                sb.AppendLine($"{opt.title}: {opt.coinsCost} монет, {opt.foodCost} еды");
             }
         }
 

@@ -605,14 +605,18 @@ MonoBehaviour:
   overlay: {fileID: 283454182}
   placement: {fileID: 930386939}
   tools:
-  - label: "\u0414\u043E\u0431\u044B\u0447\u0430"
-    key: 109
+  - label: "\u0414\u043E\u0431\u044B\u0447\u0430 \u043A\u0430\u043C\u043D\u044F"
+    key: 116
     skill: 0
-    color: {r: 0.3, g: 0.65, b: 1, a: 0.55}
-  - label: "\u041A\u0443\u0441\u0442\u044B"
-    key: 103
+    color: {r: 0.54905653, g: 0.7745283, b: 1, a: 0.55}
+  - label: "\u0414\u043E\u0431\u044B\u0447\u0430 \u043A\u0443\u0441\u0442\u043E\u0432"
+    key: 121
     skill: 2
-    color: {r: 0.3, g: 0.65, b: 1, a: 0.55}
+    color: {r: 1, g: 0.58679235, b: 0.73000896, a: 0.55}
+  - label: "\u0414\u043E\u0431\u044B\u0447\u0430 \u0434\u0435\u0440\u0435\u0432\u044C\u0435\u0432"
+    key: 117
+    skill: 1
+    color: {r: 1, g: 0.85922885, b: 0.57924527, a: 0.55}
   selectMouseButton: 0
   cancelKey: 27
   removeModifier: 306

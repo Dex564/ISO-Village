@@ -48,11 +48,13 @@ MonoBehaviour:
   buildingTitle: "\u041F\u043B\u0430\u0432\u0438\u043B\u044C\u043D\u044F"
   description: 
   canAssignWorker: 1
-  requiredSkill: 3
-  inputResource: 7
-  inputAmount: 2
-  outputResource: 8
-  outputAmount: 1
+  requiredSkill: 2
+  inputResource: 2
+  inputAmount: 5
+  secondInputResource: 1
+  secondInputAmount: 5
+  outputResource: 0
+  outputAmount: 10
   craftSeconds: 6
 --- !u!1 &8401111352361645782
 GameObject:

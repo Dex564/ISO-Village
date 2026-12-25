@@ -16,7 +16,7 @@ MonoBehaviour:
   moveSpeed: 3
   skills:
   - skill: 0
-    maxLevel: 100
+    maxLevel: 10
   - skill: 3
     maxLevel: 10
   - skill: 2
