@@ -49,10 +49,10 @@ MonoBehaviour:
   description: 
   canAssignWorker: 1
   requiredSkill: 5
-  inputResource: 5
+  inputResource: 4
   inputAmount: 2
-  outputResource: 6
-  outputAmount: 1
+  outputResource: 3
+  outputAmount: 4
   craftSeconds: 6
 --- !u!1 &8937557269073741795
 GameObject:

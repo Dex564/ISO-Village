@@ -22,8 +22,7 @@ public class SaveData
     {
         new() { type = ResourceType.Coins,    amount = 100 },
         new() { type = ResourceType.Wood,     amount = 50 },
-        new() { type = ResourceType.Stone,    amount = 50 },
-        new() { type = ResourceType.Crystals, amount = 0 },
+        new() { type = ResourceType.Stone,    amount = 50 }
     };
 
     public List<ResourceNodeState> resourceNodes = new();
