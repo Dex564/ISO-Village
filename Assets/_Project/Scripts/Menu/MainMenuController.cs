@@ -57,7 +57,7 @@ public class MainMenuController : MonoBehaviour
         foreach (Transform child in worldListContent) Destroy(child.gameObject);
 
         var worlds = SaveManager.GetWorlds();
-        worlds.Sort((a, b) => string.Compare(b.lastPlayed, a.lastPlayed)); // новые сверху
+        worlds.Sort((a, b) => string.Compare(b.lastPlayed, a.lastPlayed));
 
         foreach (var w in worlds)
         {
