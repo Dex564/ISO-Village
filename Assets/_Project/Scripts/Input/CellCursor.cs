@@ -39,8 +39,7 @@ public class CellCursor : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning($"CellCursor: слой сортировки '{sortingLayerName}' не найден. " +
-                             "Создай его в Project Settings -> Tags and Layers -> Sorting Layers (ниже Default).");
+            Debug.LogWarning($"CellCursor: слой сортировки '{sortingLayerName}' не найден.");
         }
         sr.sortingOrder = sortingOrder;
 
@@ -79,7 +78,7 @@ public class CellCursor : MonoBehaviour
         if (logOnClick && Input.GetMouseButtonDown(0))
         {
             string occupant = cell.Occupant != null ? cell.Occupant.name : "нет";
-            Debug.Log($"Клетка {cellPos}: местность = {cell.Terrain}, объект = {occupant}, проходима = {cell.Walkable}");
+            // Debug.Log($"Клетка {cellPos}: местность = {cell.Terrain}, объект = {occupant}, проходима = {cell.Walkable}");
         }
     }
 

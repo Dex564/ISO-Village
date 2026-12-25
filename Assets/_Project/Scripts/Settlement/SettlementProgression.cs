@@ -96,7 +96,7 @@ public class SettlementProgression : MonoBehaviour
 
         townHallLevel++;
         OnProgressionChanged?.Invoke();
-        Debug.Log($"Ратуша улучшена до уровня {townHallLevel}!");
+        ScreenLog.Info($"Ратуша улучшена до уровня {townHallLevel}!");
         return true;
     }
 }

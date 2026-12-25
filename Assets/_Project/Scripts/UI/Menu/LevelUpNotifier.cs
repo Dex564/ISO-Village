@@ -24,7 +24,7 @@ public class LevelUpNotifier : MonoBehaviour
     {
         message = $"Поселенец {settler.DisplayName} повысил уровень навыка {skill.DisplayName()} до {level}";
         hideAt = Time.time + 3f;
-        Debug.Log(message);
+        ScreenLog.Info(message);
     }
 
     private void OnGUI()

@@ -65,7 +65,7 @@ public class TavernBuilding : BuildingInteractable
 
         if (!SettlerSpawner.TryFindFreeCellNear(Origin, 6, out Vector2Int spawnCell))
         {
-            Debug.Log("Таверна: нет свободного места для нового поселенца.");
+            ScreenLog.Info("Таверна: нет свободного места для нового поселенца.");
             return false;
         }
 

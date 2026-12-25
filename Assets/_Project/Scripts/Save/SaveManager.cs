@@ -104,9 +104,9 @@ public static class SaveManager
             OnBeforeSave?.Invoke();
             Directory.CreateDirectory(SavesDir);
             WriteAtomic(WorldPath(CurrentWorldId), JsonUtility.ToJson(Current, true));
-            Debug.Log("[Save] Сохранено");
+            ScreenLog.Info("Мир сохранён.");
         }
-        catch (Exception e) { Debug.LogError($"[Save] Ошибка: {e}"); }
+        catch (Exception e) { ScreenLog.Error($"Ошибка сохранения мира: {e}"); }
     }
 
     private static void WriteAtomic(string path, string json)

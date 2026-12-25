@@ -167,7 +167,7 @@ public class AreaSelector : MonoBehaviour
     {
         if (tooLarge)
         {
-            Debug.LogWarning($"AreaSelector: область слишком большая (максимум {maxAreaCells} клеток).");
+            ScreenLog.Warn($"Область слишком большая (максимум {maxAreaCells} клеток).");
             return;
         }
 
@@ -192,7 +192,7 @@ public class AreaSelector : MonoBehaviour
             }
         }
 
-        Debug.Log($"{active.label}: {(remove ? "снято меток" : "помечено ресурсов")}: {changed}");
+        ScreenLog.Info($"{active.label}: {(remove ? "снято меток" : "помечено ресурсов")}: {changed}");
     }
 
     private bool IsTarget(ResourceNode node, bool remove)

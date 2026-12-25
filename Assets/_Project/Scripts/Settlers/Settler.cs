@@ -276,7 +276,7 @@ public class Settler : MonoBehaviour
         List<Vector2Int> newPath = Pathfinder.FindPath(WorldMap.Instance, from, goal);
         if (newPath == null)
         {
-            Debug.Log($"{DisplayName}: пути в клетку {goal} нет.");
+            ScreenLog.Error($"{DisplayName}: пути в клетку {goal} нет.");
             return false;
         }
 
@@ -294,14 +294,14 @@ public class Settler : MonoBehaviour
 
         if (!CanWork(node.Data))
         {
-            Debug.Log($"{DisplayName}: не умеет добывать «{node.Data.displayName}» " +
+            ScreenLog.Info($"{DisplayName}: не умеет добывать «{node.Data.displayName}» " +
                       $"(нужен навык «{node.Data.skill.DisplayName()}» уровня {node.Data.requiredSkillLevel}).");
             return false;
         }
 
         if (node.ClaimedBy != null && node.ClaimedBy != this)
         {
-            Debug.Log($"{DisplayName}: этот ресурс уже добывает другой поселенец.");
+            ScreenLog.Info($"{DisplayName}: этот ресурс уже добывает другой поселенец.");
             return false;
         }
 
@@ -309,7 +309,7 @@ public class Settler : MonoBehaviour
         List<Vector2Int> newPath = Pathfinder.FindPathToNeighbour(WorldMap.Instance, from, node.CellPos);
         if (newPath == null)
         {
-            Debug.Log($"{DisplayName}: к ресурсу не подойти.");
+            ScreenLog.Error($"{DisplayName}: к ресурсу не подойти.");
             return false;
         }
 

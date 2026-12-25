@@ -33,7 +33,7 @@ public class SettlerController : MonoBehaviour
         {
             ResourceNode node = cell.Occupant.GetComponent<ResourceNode>();
             if (node != null) settler.Mine(node);
-            else Debug.Log($"Клетка {pos} занята: {cell.Occupant.name}.");
+            // else Debug.Log($"Клетка {pos} занята: {cell.Occupant.name}.");
             return;
         }
 

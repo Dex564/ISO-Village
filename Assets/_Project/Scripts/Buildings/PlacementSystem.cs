@@ -99,11 +99,11 @@ public class PlacementSystem : MonoBehaviour
         {
             if (!unlocked)
             {
-                Debug.Log($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
+                ScreenLog.Info($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
             }
             else if (!hasResources)
             {
-                Debug.Log($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingNameID}».");
+                ScreenLog.Info($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingNameID}».");
             }
             else if (canPlace)
             {
@@ -111,7 +111,7 @@ public class PlacementSystem : MonoBehaviour
             }
             else
             {
-                Debug.Log("Здесь нельзя строить.");
+                ScreenLog.Info("Здесь нельзя строить.");
             }
         }
     }
