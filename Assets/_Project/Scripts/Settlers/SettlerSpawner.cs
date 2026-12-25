@@ -2,6 +2,18 @@
 
 public static class SettlerSpawner
 {
+    private const string settlersParent = "Settlers";
+
+    private static Transform GetOrCreateContainer()
+    {
+        GameObject container = GameObject.Find(settlersParent);
+        if (container == null)
+        {
+            container = new GameObject(settlersParent);
+        }
+        return container.transform;
+    }
+
     public static Settler Spawn(GameObject prefab, Vector2Int cell)
     {
         if (prefab == null) return null;
@@ -12,7 +24,8 @@ public static class SettlerSpawner
         Cell c = map.GetCell(cell);
         if (c == null || !c.Walkable) return null;
 
-        GameObject go = Object.Instantiate(prefab, map.CellToWorld(cell), Quaternion.identity);
+        Transform parent = GetOrCreateContainer();
+        GameObject go = Object.Instantiate(prefab, map.CellToWorld(cell), Quaternion.identity, parent);
 
         Settler settler = go.GetComponent<Settler>();
         if (settler == null)

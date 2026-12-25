@@ -22,20 +22,27 @@ public class GameBootstrap : MonoBehaviour
 
     private void OnWorldReady()
     {
-        ResourceNodeSave.ApplyAll(worldMap);
-        buildingManager.RebuildAll(worldMap);
+        try
+        {
+            ResourceNodeSave.ApplyAll(worldMap);
+            buildingManager.RebuildAll(worldMap);
 
-        SettlementSave.Apply();
-        SettlerSave.ApplyAll(worldMap, settlerPrefabs);
-        SettlerSave.SpawnStarting(settlerPrefabs, Vector2Int.zero);
+            SettlementSave.Apply();
 
-        worldGenerator.OnWorldGenerated -= OnWorldReady;
+            SettlerSave.ApplyAll(worldMap, settlerPrefabs);
+            SettlerSave.SpawnStarting(settlerPrefabs, Vector2Int.zero);
+        }
+        finally
+        {
+            worldGenerator.OnWorldGenerated -= OnWorldReady;
+        }
     }
 
     private void OnDestroy()
     {
         SaveManager.OnBeforeSave -= SettlerSave.Capture;
         SaveManager.OnBeforeSave -= SettlementSave.Capture;
+        worldGenerator.OnWorldGenerated -= OnWorldReady;
     }
 
     private void OnApplicationPause(bool paused) { if (paused) SaveManager.Save(); }

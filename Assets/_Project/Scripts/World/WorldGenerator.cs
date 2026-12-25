@@ -47,6 +47,7 @@ public class WorldGenerator : MonoBehaviour
     private const int SaltStoneJitterX = 102;
     private const int SaltStoneJitterY = 103;
     private const int SaltStonePool = 104;
+
     private const int SaltBerryChance = 201;
     private const int SaltBerryPool = 202;
 
