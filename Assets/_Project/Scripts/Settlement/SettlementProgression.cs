@@ -32,6 +32,8 @@ public class SettlementProgression : MonoBehaviour
     public event Action OnProgressionChanged;
 
     private readonly List<ResidentialBuilding> houses = new List<ResidentialBuilding>();
+    private TownHallBuilding townHall;
+    public bool HasTownHall => townHall != null;
 
     private void Awake()
     {
@@ -43,6 +45,20 @@ public class SettlementProgression : MonoBehaviour
     public void LoadLevel(int level)
     {
         townHallLevel = Mathf.Clamp(level, 1, MaxLevel);
+        OnProgressionChanged?.Invoke();
+    }
+
+    public void RegisterTownHall(TownHallBuilding hall)
+    {
+        if (hall == null || townHall != null) return;
+        townHall = hall;
+        OnProgressionChanged?.Invoke();
+    }
+
+    public void UnregisterTownHall(TownHallBuilding hall)
+    {
+        if (townHall != hall) return;
+        townHall = null;
         OnProgressionChanged?.Invoke();
     }
 
@@ -74,6 +90,12 @@ public class SettlementProgression : MonoBehaviour
         return townHallLevel >= data.requiredTownHallLevel;
     }
 
+    public bool IsBuildingLimitReached(BuildingData data)
+    {
+        if (data == null || data.buildingPrefab == null) return false;
+        return HasTownHall && data.buildingPrefab.GetComponentInChildren<TownHallBuilding>() != null;
+    }
+
     public UpgradeCost GetNextUpgradeCost()
     {
         int idx = townHallLevel - 1;
@@ -96,7 +118,7 @@ public class SettlementProgression : MonoBehaviour
 
         townHallLevel++;
         OnProgressionChanged?.Invoke();
-        ScreenLog.Info($"Ратуша улучшена до уровня {townHallLevel}!");
+        Debug.Log($"Ратуша улучшена до уровня {townHallLevel}!");
         return true;
     }
 }

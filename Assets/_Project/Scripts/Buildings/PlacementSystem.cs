@@ -87,9 +87,12 @@ public class PlacementSystem : MonoBehaviour
         ghost.transform.position = GetCenter(map, origin, footprint);
 
         bool unlocked = SettlementProgression.Instance == null
-                                || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
+                        || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
+        bool limitReached = SettlementProgression.Instance != null
+                            && SettlementProgression.Instance.IsBuildingLimitReached(CurrentBuilding);
         bool hasResources = HasEnoughResources(CurrentBuilding);
         bool canPlace = unlocked
+                        && !limitReached
                         && hasResources
                         && map.CanPlace(origin, footprint)
                         && HasEnoughSpacing(map, origin, footprint);
@@ -97,7 +100,11 @@ public class PlacementSystem : MonoBehaviour
 
         if (Input.GetMouseButtonDown(0))
         {
-            if (!unlocked)
+            if (limitReached)
+            {
+                ScreenLog.Info("Ратуша уже построена — в поселении может быть только одна.");
+            }
+            else if (!unlocked)
             {
                 ScreenLog.Info($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
             }
@@ -120,7 +127,9 @@ public class PlacementSystem : MonoBehaviour
     {
         if (data == null) return false;
 
-        return ResourceService.Get(ResourceType.Coins) >= data.coins && ResourceService.Get(ResourceType.Wood) >= data.wood && ResourceService.Get(ResourceType.Stone) >= data.stone;
+        return ResourceService.Get(ResourceType.Coins) >= data.coins
+            && ResourceService.Get(ResourceType.Wood) >= data.wood
+            && ResourceService.Get(ResourceType.Stone) >= data.stone;
     }
 
     private bool HasEnoughSpacing(WorldMap map, Vector2Int origin, Vector2Int footprint)
@@ -202,7 +211,11 @@ public class PlacementSystem : MonoBehaviour
     {
         BuildingData data = CurrentBuilding;
 
-        bool bought = ResourceService.TrySpend(new(ResourceType.Coins, data.coins), new(ResourceType.Wood, data.wood), new(ResourceType.Stone, data.stone));
+        bool bought = ResourceService.TrySpend(
+            new(ResourceType.Coins, data.coins),
+            new(ResourceType.Wood, data.wood),
+            new(ResourceType.Stone, data.stone)
+        );
         if (!bought) return;
 
         Vector3 center = GetCenter(map, origin, footprint);
@@ -215,6 +228,14 @@ public class PlacementSystem : MonoBehaviour
         building.GetComponentInChildren<BuildingInteractable>()?.Init(origin, footprint);
 
         buildingManager.RegisterPlaced(data, origin, footprint, flipped);
+
+        var hall = building.GetComponentInChildren<TownHallBuilding>();
+        if (hall != null)
+        {
+            SettlementProgression.Instance?.RegisterTownHall(hall);
+            if (availableBuildings.Length > 1) CycleBuilding(+1);
+            else StopPlacing();
+        }
     }
 
     private void BuildGhost()
