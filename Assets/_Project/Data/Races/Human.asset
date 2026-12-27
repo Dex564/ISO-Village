@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6994ede7bacae846929be91a2c0234f, type: 3}
+  m_Name: Human
+  m_EditorClassIdentifier: Assembly-CSharp::RaceData
+  raceName: "\u0427\u0435\u043B\u043E\u0432\u0435\u043A"
+  moveSpeed: 3
+  skills:
+  - skill: 0
+    maxLevel: 10
+  - skill: 3
+    maxLevel: 10
+  - skill: 2
+    maxLevel: 10
+  - skill: 1
+    maxLevel: 10
+  modifiers:
+  - label: "20% \u0431\u043E\u043D\u0443\u0441 \u043E\u043F\u044B\u0442\u0430 \u0432 \u0448\u0430\u0445\u0442\u0451\u0440\u0441\u0442\u0432\u0435"
+    type: 2
+    skill: 0
+    value: 1.2
+    chance: 1
