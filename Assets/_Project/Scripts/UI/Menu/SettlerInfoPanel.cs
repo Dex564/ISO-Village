@@ -1,19 +1,45 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class SettlerInfoPanel : MonoBehaviour
 {
+    private enum RosterAvailability { All, Free, Busy }
+
+    private sealed class RosterRow
+    {
+        public Settler settler;
+        public GameObject root;
+        public Image image;
+        public Button button;
+        public Text nameLabel;
+        public Text stateLabel;
+        public bool lastBusy;
+        public string lastWorkplaceTitle;
+        public int lastSkillLevel;
+        public bool lastSelected;
+    }
+
     [Header("Вид")]
-    [SerializeField] private Vector2 panelSize = new Vector2(390f, 540f);
+    [SerializeField] private Vector2 panelSize = new Vector2(460f, 760f);
+    [SerializeField] private Vector2 rosterSize = new Vector2(520f, 620f);
     [SerializeField] private float margin = 16f;
-    [SerializeField] private int fontSize = 18;
+    [SerializeField] private float panelGap = 14f;
+    [SerializeField] private int fontSize = 16;
     [SerializeField] private Font font;
-    [SerializeField] private float refreshInterval = 0.2f;
+    [SerializeField] private float refreshInterval = 0.25f;
+
+    [Header("Клавиша и камера")]
+    [SerializeField] private KeyCode toggleRosterKey = KeyCode.L;
+    [SerializeField] private Camera mainCamera;
+    [SerializeField] private float doubleClickTime = 0.35f;
+    [SerializeField] private float focusZoomSize = 7f; // 1x приближение
 
     private GameObject panelRoot;
     private GameObject rosterPanel;
     private RectTransform rosterContent;
+    private ScrollRect rosterScroll;
     private Text counterText;
     private Text headerText;
     private Text statusText;
@@ -21,51 +47,93 @@ public class SettlerInfoPanel : MonoBehaviour
     private Text perksText;
     private RectTransform skillsContainer;
 
-    private readonly List<(Image fill, Text label)> skillBars = new();
+    private RosterAvailability rosterAvailability = RosterAvailability.All;
+    private bool filterBySkill = false;
+    private WorkSkill rosterSkillFilter = WorkSkill.Mining;
+
+    private readonly List<Button> availButtons = new();
+    private readonly List<Image> availImages = new();
+    private Button skillToggleBtn;
+    private Image skillToggleImg;
+    private Text skillToggleLabel;
+    private Button skillCycleBtn;
+    private Image skillCycleImg;
+    private Text skillCycleLabel;
+
+    private readonly List<(Image fill, Text topLeft, Text topRight, Text xpLbl)> skillBars = new();
     private readonly Dictionary<ResourceNodeData, int> totals = new();
+    private readonly List<Settler> filteredRoster = new();
+    private readonly List<RosterRow> rosterRows = new();
     private readonly System.Text.StringBuilder sb = new(512);
 
     private Settler shownFor;
     private float nextRefresh;
     private bool rosterOpen;
+    private bool rosterDirty = true;
+    private int lastSettlerCount = -1;
+    private bool uiBuilt;
 
-    private void Awake() => BuildUi();
+    private Settler lastClickedSettler;
+    private float lastClickTime;
+
+    private void Awake()
+    {
+        if (mainCamera == null) mainCamera = Camera.main;
+        BuildUi();
+    }
 
     private void Update()
     {
-        if (panelRoot == null || rosterPanel == null) return;
+        if (!uiBuilt || panelRoot == null || rosterPanel == null) return;
+
+        if (!GamePause.IsPaused && !ColonyHud.IsModalOpen && !ControlsHelp.IsOpen && Input.GetKeyDown(toggleRosterKey))
+        {
+            ToggleRoster();
+        }
+
         Settler selected = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
 
         bool show = selected != null;
         if (panelRoot.activeSelf != show)
         {
             panelRoot.SetActive(show);
-            if (!show) rosterOpen = false;
         }
 
-        if (!show)
-        {
-            shownFor = null;
-            return;
-        }
-
-        if (selected != shownFor)
+        if (show && selected != shownFor)
         {
             shownFor = selected;
             nextRefresh = 0f;
             RebuildSkillBars(selected);
-            if (rosterOpen) RebuildRoster();
+            Refresh(selected);
+            if (rosterOpen) UpdateRosterSelectionVisuals(selected);
+        }
+        else if (!show && shownFor != null)
+        {
+            shownFor = null;
+            if (rosterOpen) UpdateRosterSelectionVisuals(null);
+        }
+
+        int currentCount = Settler.All.Count;
+        if (currentCount != lastSettlerCount)
+        {
+            lastSettlerCount = currentCount;
+            rosterDirty = true;
+        }
+
+        if (rosterOpen && rosterDirty)
+        {
+            RebuildRoster(resetScroll: false);
         }
 
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + refreshInterval;
 
-        Refresh(selected);
+        if (show) Refresh(selected);
+        if (rosterOpen) RefreshRosterRowsState(selected);
     }
 
     private void CycleSettler(int delta)
     {
-        if (panelRoot == null || rosterPanel == null) return;
         var list = Settler.All;
         if (list == null || list.Count == 0) return;
 
@@ -75,22 +143,79 @@ public class SettlerInfoPanel : MonoBehaviour
         idx = (idx + delta) % list.Count;
         if (idx < 0) idx += list.Count;
 
-        SelectionManager.Instance?.Select(list[idx]);
+        Settler next = list[idx];
+        SelectionManager.Instance?.Select(next);
+        FocusCameraOn(next, resetZoomTo1x: false);
     }
 
     private void ToggleRoster()
     {
+        if (rosterPanel == null) return;
         rosterOpen = !rosterOpen;
         rosterPanel.SetActive(rosterOpen);
-        if (rosterOpen) RebuildRoster();
+        if (rosterOpen)
+        {
+            RefreshRosterFilterVisuals();
+            RebuildRoster(resetScroll: true);
+        }
     }
 
-    private void RebuildRoster()
+    private void FocusCameraOn(Settler target, bool resetZoomTo1x)
     {
+        if (target == null) return;
+        if (mainCamera == null) mainCamera = Camera.main;
+        if (mainCamera == null) return;
+
+        Vector3 pos = mainCamera.transform.position;
+        pos.x = target.transform.position.x;
+        pos.y = target.transform.position.y;
+        mainCamera.transform.position = pos;
+
+        if (resetZoomTo1x)
+        {
+            var zoom = mainCamera.GetComponent<CameraZoom>();
+            if (zoom != null)
+            {
+                float targetZoom = focusZoomSize > 0f ? focusZoomSize : zoom.startSize;
+                zoom.SetZoom(targetZoom, instant: true);
+            }
+            else if (mainCamera.orthographic)
+            {
+                mainCamera.orthographicSize = focusZoomSize;
+            }
+        }
+    }
+
+    private void RefreshRosterFilterVisuals()
+    {
+        if (skillToggleLabel == null || skillCycleLabel == null) return;
+
+        Color active = new Color(0.82f, 0.62f, 0.22f, 1f);
+        Color idle = new Color(0.28f, 0.34f, 0.44f, 1f);
+
+        for (int i = 0; i < availButtons.Count; i++)
+        {
+            bool sel = (RosterAvailability)i == rosterAvailability;
+            PixelUiStyle.ApplyButton(availImages[i], availButtons[i], sel ? active : idle);
+        }
+
+        skillToggleLabel.text = filterBySkill ? "Навык: ВКЛ" : "Навык: ВСЕ";
+        PixelUiStyle.ApplyButton(skillToggleImg, skillToggleBtn, filterBySkill ? new Color(0.28f, 0.52f, 0.38f, 1f) : idle);
+
+        skillCycleLabel.text = $"{rosterSkillFilter.DisplayName()} ▸";
+        skillCycleBtn.interactable = filterBySkill;
+        PixelUiStyle.ApplyButton(skillCycleImg, skillCycleBtn, filterBySkill ? new Color(0.32f, 0.46f, 0.64f, 1f) : new Color(0.2f, 0.23f, 0.29f, 1f));
+    }
+
+    private void RebuildRoster(bool resetScroll)
+    {
+        if (rosterContent == null) return;
+
         for (int i = rosterContent.childCount - 1; i >= 0; i--)
             Destroy(rosterContent.GetChild(i).gameObject);
+        rosterRows.Clear();
 
-        Font f = GetFont();
+        filteredRoster.Clear();
         var list = Settler.All;
 
         for (int i = 0; i < list.Count; i++)
@@ -98,33 +223,181 @@ public class SettlerInfoPanel : MonoBehaviour
             Settler s = list[i];
             if (s == null) continue;
 
+            bool busy = s.HasAssignedWorkplace;
+            if (rosterAvailability == RosterAvailability.Free && busy) continue;
+            if (rosterAvailability == RosterAvailability.Busy && !busy) continue;
+
+            if (filterBySkill && s.GetMaxLevel(rosterSkillFilter) <= 0) continue;
+
+            filteredRoster.Add(s);
+        }
+
+        if (filterBySkill)
+        {
+            filteredRoster.Sort((a, b) =>
+            {
+                int cmp = b.Skills.GetLevel(rosterSkillFilter).CompareTo(a.Skills.GetLevel(rosterSkillFilter));
+                if (cmp != 0) return cmp;
+                return string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCulture);
+            });
+        }
+
+        Settler selected = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
+        Font f = GetFont();
+
+        for (int i = 0; i < filteredRoster.Count; i++)
+        {
+            Settler s = filteredRoster[i];
+
             var btnGo = new GameObject("SettlerBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             btnGo.transform.SetParent(rosterContent, false);
-            btnGo.GetComponent<LayoutElement>().preferredHeight = 42f;
+            var le = btnGo.GetComponent<LayoutElement>();
+            le.minHeight = 60f;
+            le.preferredHeight = 60f;
+            le.flexibleHeight = 0f;
 
             var img = btnGo.GetComponent<Image>();
             var btn = btnGo.GetComponent<Button>();
             btn.targetGraphic = img;
 
-            bool isCurrent = s == shownFor;
+            bool isCurrent = s == selected;
             PixelUiStyle.ApplyButton(img, btn, isCurrent ? new Color(0.78f, 0.58f, 0.22f, 1f) : new Color(0.28f, 0.34f, 0.44f, 1f));
+
+            var row = EnsureLayout<HorizontalLayoutGroup>(btnGo);
+            row.padding = new RectOffset(10, 10, 5, 5);
+            row.spacing = 8f;
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = true;
+
+            var nameLbl = CreateText(btnGo.transform, f, 15, FontStyle.Bold, TextAnchor.MiddleLeft);
+            nameLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            nameLbl.verticalOverflow = VerticalWrapMode.Truncate;
+            nameLbl.resizeTextForBestFit = true;
+            nameLbl.resizeTextMinSize = 11;
+            nameLbl.resizeTextMaxSize = 15;
+            var nameLe = nameLbl.gameObject.AddComponent<LayoutElement>();
+            nameLe.flexibleWidth = 1.1f;
+            nameLe.minWidth = 0f;
+
+            var stateLbl = CreateText(btnGo.transform, f, 13, FontStyle.Normal, TextAnchor.MiddleRight);
+            stateLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            stateLbl.verticalOverflow = VerticalWrapMode.Truncate;
+            stateLbl.resizeTextForBestFit = true;
+            stateLbl.resizeTextMinSize = 10;
+            stateLbl.resizeTextMaxSize = 13;
+            var stateLe = stateLbl.gameObject.AddComponent<LayoutElement>();
+            stateLe.flexibleWidth = 0.9f;
+            stateLe.minWidth = 0f;
+
+            var rowView = new RosterRow
+            {
+                settler = s,
+                root = btnGo,
+                image = img,
+                button = btn,
+                nameLabel = nameLbl,
+                stateLabel = stateLbl,
+                lastSelected = isCurrent
+            };
+            PopulateRosterRow(rowView, selected);
+            rosterRows.Add(rowView);
 
             Settler capture = s;
             btn.onClick.AddListener(() =>
             {
-                SelectionManager.Instance?.Select(capture);
-                rosterOpen = false;
-                rosterPanel.SetActive(false);
-            });
+                float now = Time.unscaledTime;
+                bool isDoubleClick = lastClickedSettler == capture && (now - lastClickTime) <= doubleClickTime;
+                lastClickedSettler = capture;
+                lastClickTime = now;
 
-            var lbl = CreateText(btnGo.transform, f, 15, FontStyle.Bold, TextAnchor.MiddleLeft);
-            lbl.text = $"  {s.DisplayName}  <color=#D8D8D8>• {s.StatusText}</color>";
-            Stretch((RectTransform)lbl.transform, 4f);
+                SelectionManager.Instance?.Select(capture);
+                FocusCameraOn(capture, resetZoomTo1x: isDoubleClick);
+                UpdateRosterSelectionVisuals(capture);
+            });
+        }
+
+        if (filteredRoster.Count == 0)
+        {
+            var empty = CreateText(rosterContent, f, 15, FontStyle.Italic, TextAnchor.MiddleCenter);
+            empty.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+            empty.color = new Color(0.75f, 0.75f, 0.8f, 1f);
+            empty.text = "Нет поселенцев по фильтру";
+        }
+
+        rosterDirty = false;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(rosterContent);
+        if (resetScroll && rosterScroll != null)
+            rosterScroll.verticalNormalizedPosition = 1f;
+    }
+
+    private void PopulateRosterRow(RosterRow rowView, Settler selected)
+    {
+        Settler s = rowView.settler;
+        if (s == null) return;
+
+        bool busy = s.HasAssignedWorkplace;
+        string workplaceTitle = busy ? s.AssignedWorkplace.BuildingTitle : "";
+        int skillLvl = filterBySkill ? s.Skills.GetLevel(rosterSkillFilter) : 0;
+        bool isSelected = s == selected;
+
+        if (rowView.lastSelected != isSelected)
+        {
+            rowView.lastSelected = isSelected;
+            PixelUiStyle.ApplyButton(rowView.image, rowView.button,
+                isSelected ? new Color(0.78f, 0.58f, 0.22f, 1f) : new Color(0.28f, 0.34f, 0.44f, 1f));
+        }
+
+        if (rowView.lastBusy != busy || rowView.lastWorkplaceTitle != workplaceTitle || rowView.lastSkillLevel != skillLvl)
+        {
+            rowView.lastBusy = busy;
+            rowView.lastWorkplaceTitle = workplaceTitle;
+            rowView.lastSkillLevel = skillLvl;
+
+            string raceShort = s.Race != null ? s.Race.raceName : "";
+            rowView.nameLabel.text = filterBySkill
+                ? $"{s.DisplayName} <color=#FFD27D>ур.{skillLvl}</color>"
+                : (string.IsNullOrEmpty(raceShort) ? s.DisplayName : $"{s.DisplayName} <color=#D8D8D8>({raceShort})</color>");
+
+            rowView.stateLabel.text = busy
+                ? $"<color=#FFD27D>{workplaceTitle}</color>"
+                : "<color=#8CFF8C>Свободен</color>";
+        }
+    }
+
+    private void RefreshRosterRowsState(Settler selected)
+    {
+        for (int i = 0; i < rosterRows.Count; i++)
+        {
+            RosterRow row = rosterRows[i];
+            if (row.settler == null)
+            {
+                rosterDirty = true;
+                return;
+            }
+            PopulateRosterRow(row, selected);
+        }
+    }
+
+    private void UpdateRosterSelectionVisuals(Settler selected)
+    {
+        for (int i = 0; i < rosterRows.Count; i++)
+        {
+            RosterRow row = rosterRows[i];
+            bool isSelected = row.settler != null && row.settler == selected;
+            if (row.lastSelected == isSelected) continue;
+
+            row.lastSelected = isSelected;
+            PixelUiStyle.ApplyButton(row.image, row.button,
+                isSelected ? new Color(0.78f, 0.58f, 0.22f, 1f) : new Color(0.28f, 0.34f, 0.44f, 1f));
         }
     }
 
     private void RebuildSkillBars(Settler s)
     {
+        if (s == null || skillsContainer == null) return;
+
         for (int i = skillsContainer.childCount - 1; i >= 0; i--)
             Destroy(skillsContainer.GetChild(i).gameObject);
         skillBars.Clear();
@@ -132,16 +405,16 @@ public class SettlerInfoPanel : MonoBehaviour
         Font f = GetFont();
         foreach (SkillState st in s.Skills.All)
         {
-            var row = new GameObject("SkillRow", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-            row.transform.SetParent(skillsContainer, false);
-            var rowLe = row.GetComponent<LayoutElement>();
-            rowLe.minHeight = 32f;
-            rowLe.preferredHeight = 32f;
-            rowLe.flexibleHeight = 0f;
-            PixelUiStyle.ApplyInset(row.GetComponent<Image>());
+            var card = new GameObject("SkillCard", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            card.transform.SetParent(skillsContainer, false);
+            var cardLe = card.GetComponent<LayoutElement>();
+            cardLe.minHeight = 44f;
+            cardLe.preferredHeight = 44f;
+            cardLe.flexibleHeight = 0f;
+            PixelUiStyle.ApplyInset(card.GetComponent<Image>());
 
             var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
-            fillGo.transform.SetParent(row.transform, false);
+            fillGo.transform.SetParent(card.transform, false);
             var fillRt = (RectTransform)fillGo.transform;
             fillRt.anchorMin = Vector2.zero;
             fillRt.anchorMax = new Vector2(0f, 1f);
@@ -149,35 +422,72 @@ public class SettlerInfoPanel : MonoBehaviour
             fillRt.offsetMax = new Vector2(0f, -2f);
 
             var fillImg = fillGo.GetComponent<Image>();
-            fillImg.color = new Color(0.26f, 0.56f, 0.82f, 0.75f);
+            fillImg.color = new Color(0.26f, 0.56f, 0.82f, 0.65f);
             fillImg.raycastTarget = false;
 
-            var lbl = CreateText(row.transform, f, Mathf.Max(15, fontSize - 1), FontStyle.Bold, TextAnchor.MiddleLeft);
-            lbl.rectTransform.anchorMin = Vector2.zero;
-            lbl.rectTransform.anchorMax = Vector2.one;
-            lbl.rectTransform.offsetMin = new Vector2(10f, 0f);
-            lbl.rectTransform.offsetMax = new Vector2(-10f, 0f);
-            lbl.verticalOverflow = VerticalWrapMode.Overflow;
-            lbl.transform.SetAsLastSibling();
+            var colGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            colGo.transform.SetParent(card.transform, false);
+            Stretch((RectTransform)colGo.transform, 0f);
+            var vl = EnsureLayout<VerticalLayoutGroup>(colGo);
+            vl.padding = new RectOffset(10, 10, 4, 4);
+            vl.spacing = 1f;
+            vl.childControlWidth = true;
+            vl.childControlHeight = true;
+            vl.childForceExpandWidth = true;
+            vl.childForceExpandHeight = false;
 
-            var outline = lbl.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.03f, 0.03f, 0.05f, 0.98f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            var topRow = new GameObject("TopRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            topRow.transform.SetParent(colGo.transform, false);
+            topRow.GetComponent<LayoutElement>().preferredHeight = 20f;
+            var hl = EnsureLayout<HorizontalLayoutGroup>(topRow);
+            hl.spacing = 6f;
+            hl.childControlWidth = true;
+            hl.childControlHeight = true;
+            hl.childForceExpandWidth = false;
+            hl.childForceExpandHeight = true;
 
-            skillBars.Add((fillImg, lbl));
+            var topLeft = CreateText(topRow.transform, f, 15, FontStyle.Bold, TextAnchor.MiddleLeft);
+            topLeft.horizontalOverflow = HorizontalWrapMode.Wrap;
+            topLeft.verticalOverflow = VerticalWrapMode.Truncate;
+            topLeft.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            AddShadowOutline(topLeft);
+
+            var topRight = CreateText(topRow.transform, f, 14, FontStyle.Bold, TextAnchor.MiddleRight);
+            topRight.horizontalOverflow = HorizontalWrapMode.Wrap;
+            topRight.verticalOverflow = VerticalWrapMode.Truncate;
+            topRight.gameObject.AddComponent<LayoutElement>().preferredWidth = 112f;
+            AddShadowOutline(topRight);
+
+            var xpLbl = CreateText(colGo.transform, f, 12, FontStyle.Normal, TextAnchor.MiddleRight);
+            xpLbl.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            xpLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            xpLbl.verticalOverflow = VerticalWrapMode.Truncate;
+            AddShadowOutline(xpLbl);
+
+            skillBars.Add((fillImg, topLeft, topRight, xpLbl));
         }
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(skillsContainer);
     }
 
+    private static void AddShadowOutline(Text t)
+    {
+        if (t == null) return;
+        var outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.03f, 0.03f, 0.05f, 0.98f);
+        outline.effectDistance = new Vector2(1f, -1f);
+    }
+
     private void Refresh(Settler s)
     {
+        if (s == null) return;
+
         var list = Settler.All;
         int idx = list.IndexOf(s);
         counterText.text = list.Count > 0 ? $"{Mathf.Max(1, idx + 1)} / {list.Count}" : "0 / 0";
 
         string raceName = s.Race != null ? s.Race.raceName : "Без расы";
-        headerText.text = $"<b>{s.DisplayName}</b>  <color=#FFD27D>• {raceName}</color>";
+        headerText.text = $"<b>{s.DisplayName}</b>  <color=#FFD27D>({raceName})</color>";
         statusText.text = s.StatusText;
 
         var states = s.Skills.All;
@@ -187,21 +497,24 @@ public class SettlerInfoPanel : MonoBehaviour
         {
             SkillState st = states[i];
             int max = Mathf.Max(1, s.GetMaxLevel(st.skill));
-            var (fill, lbl) = skillBars[i];
+            var (fill, topLeft, topRight, xpLbl) = skillBars[i];
+
+            topLeft.text = st.skill.DisplayName();
+            topRight.text = $"<color=#FFD27D>Ур. {st.level}/{max}</color>";
 
             if (st.level >= max)
             {
                 fill.rectTransform.anchorMax = new Vector2(1f, 1f);
-                fill.color = new Color(0.86f, 0.66f, 0.22f, 0.72f);
-                lbl.text = $"{st.skill.DisplayName()}   <color=#FFE082>[Ур. {st.level}/{max} • МАКС]</color>";
+                fill.color = new Color(0.86f, 0.66f, 0.22f, 0.68f);
+                xpLbl.text = "<color=#FFE082>МАКСИМУМ</color>";
             }
             else
             {
                 float need = Mathf.Max(1f, SkillProgression.XpToNext(st.level));
                 float ratio = Mathf.Clamp01(st.xp / need);
                 fill.rectTransform.anchorMax = new Vector2(ratio, 1f);
-                fill.color = new Color(0.26f, 0.56f, 0.82f, 0.72f);
-                lbl.text = $"{st.skill.DisplayName()}   <color=#FFD27D>[Ур. {st.level}/{max}]</color>  <color=#E5E5E5>{Mathf.FloorToInt(st.xp)}/{Mathf.CeilToInt(need)}</color>";
+                fill.color = new Color(0.26f, 0.56f, 0.82f, 0.68f);
+                xpLbl.text = $"<color=#E5E5E5>Опыт: {Mathf.FloorToInt(st.xp)}/{Mathf.CeilToInt(need)}</color>";
             }
         }
 
@@ -249,12 +562,12 @@ public class SettlerInfoPanel : MonoBehaviour
         }
         perksText.gameObject.SetActive(sb.Length > 0);
         perksText.text = sb.ToString();
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)panelRoot.transform);
     }
 
     private void BuildUi()
     {
+        if (uiBuilt) return;
+
         var canvasGo = new GameObject("SettlerInfoCanvas");
         canvasGo.transform.SetParent(transform, false);
         var canvas = canvasGo.AddComponent<Canvas>();
@@ -269,27 +582,31 @@ public class SettlerInfoPanel : MonoBehaviour
 
         Font f = GetFont();
 
-        panelRoot = new GameObject("Panel", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+        panelRoot = new GameObject("Panel", typeof(RectTransform), typeof(Image));
         panelRoot.transform.SetParent(canvasGo.transform, false);
         var rt = (RectTransform)panelRoot.transform;
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
         rt.anchoredPosition = new Vector2(-margin, 0f);
         rt.sizeDelta = panelSize;
-        PixelUiStyle.ApplyPanel(panelRoot.GetComponent<Image>());
+        var panelImg = panelRoot.GetComponent<Image>();
+        PixelUiStyle.ApplyPanel(panelImg);
+        panelImg.raycastTarget = true;
 
-        var vl = panelRoot.GetComponent<VerticalLayoutGroup>();
-        vl.padding = new RectOffset(18, 18, 18, 18);
-        vl.spacing = 8f;
+        var vl = EnsureLayout<VerticalLayoutGroup>(panelRoot);
+        vl.padding = new RectOffset(16, 16, 16, 16);
+        vl.spacing = 7f;
         vl.childControlWidth = true;
         vl.childControlHeight = true;
         vl.childForceExpandWidth = true;
         vl.childForceExpandHeight = false;
 
-        // Верхняя строка: ◀  1/3  ▶  Список
-        var navRow = new GameObject("NavRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+        var navRow = new GameObject("NavRow", typeof(RectTransform), typeof(LayoutElement));
         navRow.transform.SetParent(panelRoot.transform, false);
-        navRow.GetComponent<LayoutElement>().preferredHeight = 36f;
-        var navHl = navRow.GetComponent<HorizontalLayoutGroup>();
+        var navLe = navRow.GetComponent<LayoutElement>();
+        navLe.minHeight = 36f;
+        navLe.preferredHeight = 36f;
+        navLe.flexibleHeight = 0f;
+        var navHl = EnsureLayout<HorizontalLayoutGroup>(navRow);
         navHl.spacing = 6f;
         navHl.childControlHeight = true;
         navHl.childForceExpandHeight = true;
@@ -298,19 +615,29 @@ public class SettlerInfoPanel : MonoBehaviour
         counterText = CreateText(navRow.transform, f, 16, FontStyle.Bold, TextAnchor.MiddleCenter);
         counterText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
         MakeNavBtn(navRow.transform, f, "▶", 44f, () => CycleSettler(+1));
-        MakeNavBtn(navRow.transform, f, "Список", 88f, ToggleRoster);
+        MakeNavBtn(navRow.transform, f, "Список", 92f, ToggleRoster);
 
-        headerText = CreateText(panelRoot.transform, f, fontSize + 4, FontStyle.Bold, TextAnchor.MiddleLeft);
-        headerText.gameObject.AddComponent<LayoutElement>().preferredHeight = 32f;
+        headerText = CreateText(panelRoot.transform, f, fontSize + 3, FontStyle.Bold, TextAnchor.MiddleLeft);
+        var hLe = headerText.gameObject.AddComponent<LayoutElement>();
+        hLe.minHeight = 34f;
+        hLe.preferredHeight = 38f;
+        hLe.flexibleHeight = 0f;
+        headerText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        headerText.verticalOverflow = VerticalWrapMode.Truncate;
 
         statusText = CreateText(panelRoot.transform, f, fontSize - 1, FontStyle.Italic, TextAnchor.UpperLeft);
         statusText.color = new Color(0.82f, 0.88f, 0.96f, 1f);
-        statusText.gameObject.AddComponent<LayoutElement>().preferredHeight = 42f;
+        var stLe = statusText.gameObject.AddComponent<LayoutElement>();
+        stLe.minHeight = 40f;
+        stLe.preferredHeight = 46f;
+        stLe.flexibleHeight = 0f;
+        statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        statusText.verticalOverflow = VerticalWrapMode.Truncate;
 
         var skillsGo = new GameObject("SkillsBox", typeof(RectTransform), typeof(LayoutElement));
         skillsGo.transform.SetParent(panelRoot.transform, false);
         skillsContainer = (RectTransform)skillsGo.transform;
-        var sl = skillsGo.AddComponent<VerticalLayoutGroup>();
+        var sl = EnsureLayout<VerticalLayoutGroup>(skillsGo);
         sl.spacing = 5f;
         sl.childControlWidth = true;
         sl.childControlHeight = true;
@@ -319,37 +646,122 @@ public class SettlerInfoPanel : MonoBehaviour
 
         var speedBox = new GameObject("SpeedBox", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
         speedBox.transform.SetParent(panelRoot.transform, false);
-        speedBox.GetComponent<LayoutElement>().preferredHeight = 76f;
+        var spLe = speedBox.GetComponent<LayoutElement>();
+        spLe.minHeight = 76f;
+        spLe.preferredHeight = 82f;
+        spLe.flexibleHeight = 0f;
         PixelUiStyle.ApplyInset(speedBox.GetComponent<Image>());
         speedText = CreateText(speedBox.transform, f, fontSize - 2, FontStyle.Normal, TextAnchor.UpperLeft);
+        speedText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        speedText.verticalOverflow = VerticalWrapMode.Truncate;
         Stretch((RectTransform)speedText.transform, 8f);
 
-        perksText = CreateText(panelRoot.transform, f, fontSize - 3, FontStyle.Normal, TextAnchor.UpperLeft);
+        perksText = CreateText(panelRoot.transform, f, fontSize - 2, FontStyle.Normal, TextAnchor.UpperLeft);
         perksText.color = new Color(0.86f, 0.95f, 0.82f, 1f);
+        perksText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        perksText.verticalOverflow = VerticalWrapMode.Truncate;
+        var pkLe = perksText.gameObject.AddComponent<LayoutElement>();
+        pkLe.minHeight = 28f;
+        pkLe.flexibleHeight = 1f;
 
-        // Выпадающий список всех поселенцев левее карточки
-        rosterPanel = new GameObject("RosterPanel", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+        rosterPanel = new GameObject("RosterPanel", typeof(RectTransform), typeof(Image));
         rosterPanel.transform.SetParent(canvasGo.transform, false);
         var rRt = (RectTransform)rosterPanel.transform;
-        rRt.anchorMin = new Vector2(1f, 0.5f);
-        rRt.anchorMax = new Vector2(1f, 0.5f);
-        rRt.pivot = new Vector2(1f, 0.5f);
-        rRt.anchoredPosition = new Vector2(-margin - panelSize.x - 12f, 0f);
-        rRt.sizeDelta = new Vector2(340f, 440f);
-        PixelUiStyle.ApplyPanel(rosterPanel.GetComponent<Image>());
+        rRt.anchorMin = rRt.anchorMax = rRt.pivot = new Vector2(1f, 0.5f);
+        rRt.anchoredPosition = new Vector2(-margin - panelSize.x - panelGap, 0f);
+        rRt.sizeDelta = rosterSize;
+        var rImg = rosterPanel.GetComponent<Image>();
+        PixelUiStyle.ApplyPanel(rImg);
+        rImg.raycastTarget = true;
 
-        var vp = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
-        vp.transform.SetParent(rosterPanel.transform, false);
-        Stretch((RectTransform)vp.transform, 10f);
+        var rVl = EnsureLayout<VerticalLayoutGroup>(rosterPanel);
+        rVl.padding = new RectOffset(10, 10, 10, 10);
+        rVl.spacing = 6f;
+        rVl.childControlWidth = true;
+        rVl.childControlHeight = true;
+        rVl.childForceExpandWidth = true;
+        rVl.childForceExpandHeight = false;
+
+        var availRow = new GameObject("AvailRow", typeof(RectTransform), typeof(LayoutElement));
+        availRow.transform.SetParent(rosterPanel.transform, false);
+        var aLe = availRow.GetComponent<LayoutElement>();
+        aLe.minHeight = 36f;
+        aLe.preferredHeight = 38f;
+        aLe.flexibleHeight = 0f;
+        var aHl = EnsureLayout<HorizontalLayoutGroup>(availRow);
+        aHl.spacing = 4f;
+        aHl.childControlHeight = true;
+        aHl.childForceExpandHeight = true;
+
+        string[] availLabels = { "Все", "Свободные", "Занятые" };
+        for (int i = 0; i < availLabels.Length; i++)
+        {
+            var mode = (RosterAvailability)i;
+            var (btn, img, _) = MakeBarBtn(availRow.transform, f, availLabels[i], 0f, () =>
+            {
+                rosterAvailability = mode;
+                RefreshRosterFilterVisuals();
+                RebuildRoster(resetScroll: true);
+            });
+            btn.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            availButtons.Add(btn);
+            availImages.Add(img);
+        }
+
+        var skillRow = new GameObject("SkillFilterRow", typeof(RectTransform), typeof(LayoutElement));
+        skillRow.transform.SetParent(rosterPanel.transform, false);
+        var sLe = skillRow.GetComponent<LayoutElement>();
+        sLe.minHeight = 36f;
+        sLe.preferredHeight = 38f;
+        sLe.flexibleHeight = 0f;
+        var sHl = EnsureLayout<HorizontalLayoutGroup>(skillRow);
+        sHl.spacing = 4f;
+        sHl.childControlHeight = true;
+        sHl.childForceExpandHeight = true;
+
+        var (tBtn, tImg, tLbl) = MakeBarBtn(skillRow.transform, f, "Навык: ВСЕ", 140f, () =>
+        {
+            filterBySkill = !filterBySkill;
+            RefreshRosterFilterVisuals();
+            RebuildRoster(resetScroll: true);
+        });
+        skillToggleBtn = tBtn;
+        skillToggleImg = tImg;
+        skillToggleLabel = tLbl;
+
+        var (cBtn, cImg, cLbl) = MakeBarBtn(skillRow.transform, f, "Добыча ▸", 0f, () =>
+        {
+            var vals = (WorkSkill[])Enum.GetValues(typeof(WorkSkill));
+            int idx = Array.IndexOf(vals, rosterSkillFilter);
+            rosterSkillFilter = vals[(idx + 1) % vals.Length];
+            RefreshRosterFilterVisuals();
+            RebuildRoster(resetScroll: true);
+        });
+        cBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
+        skillCycleBtn = cBtn;
+        skillCycleImg = cImg;
+        skillCycleLabel = cLbl;
+
+        var scrollGo = new GameObject("RosterScroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect), typeof(LayoutElement));
+        scrollGo.transform.SetParent(rosterPanel.transform, false);
+        var scLe = scrollGo.GetComponent<LayoutElement>();
+        scLe.flexibleHeight = 1f;
+        scLe.minHeight = 180f;
+        var scImg = scrollGo.GetComponent<Image>();
+        PixelUiStyle.ApplyInset(scImg);
+        scImg.raycastTarget = true;
 
         var contentGo = new GameObject("Content", typeof(RectTransform), typeof(ContentSizeFitter));
-        contentGo.transform.SetParent(vp.transform, false);
+        contentGo.transform.SetParent(scrollGo.transform, false);
         rosterContent = (RectTransform)contentGo.transform;
         rosterContent.anchorMin = new Vector2(0f, 1f);
         rosterContent.anchorMax = new Vector2(1f, 1f);
         rosterContent.pivot = new Vector2(0.5f, 1f);
+        rosterContent.offsetMin = Vector2.zero;
+        rosterContent.offsetMax = Vector2.zero;
 
-        var cl = contentGo.AddComponent<VerticalLayoutGroup>();
+        var cl = EnsureLayout<VerticalLayoutGroup>(contentGo);
+        cl.padding = new RectOffset(5, 5, 5, 5);
         cl.spacing = 6f;
         cl.childControlWidth = true;
         cl.childControlHeight = true;
@@ -357,22 +769,60 @@ public class SettlerInfoPanel : MonoBehaviour
         cl.childForceExpandHeight = false;
 
         var cf = contentGo.GetComponent<ContentSizeFitter>();
+        cf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
         cf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        var sr = rosterPanel.GetComponent<ScrollRect>();
-        sr.viewport = (RectTransform)vp.transform;
-        sr.content = rosterContent;
-        sr.horizontal = false;
-        rosterPanel.SetActive(false);
+        rosterScroll = scrollGo.GetComponent<ScrollRect>();
+        rosterScroll.viewport = (RectTransform)scrollGo.transform;
+        rosterScroll.content = rosterContent;
+        rosterScroll.horizontal = false;
+        rosterScroll.vertical = true;
+        rosterScroll.movementType = ScrollRect.MovementType.Clamped;
+        rosterScroll.scrollSensitivity = 35f;
 
+        rosterPanel.SetActive(false);
         panelRoot.SetActive(false);
+        uiBuilt = true;
+    }
+
+    private static T EnsureLayout<T>(GameObject go) where T : LayoutGroup
+    {
+        var existing = go.GetComponent<LayoutGroup>();
+        if (existing != null)
+        {
+            if (existing is T typed) return typed;
+            Destroy(existing);
+        }
+        return go.AddComponent<T>();
+    }
+
+    private (Button btn, Image img, Text lbl) MakeBarBtn(Transform parent, Font f, string label, float width, UnityEngine.Events.UnityAction onClick)
+    {
+        var go = new GameObject("BarBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+        var le = go.GetComponent<LayoutElement>();
+        le.minHeight = 34f;
+        le.preferredHeight = 36f;
+        le.flexibleHeight = 0f;
+        if (width > 0f) le.preferredWidth = width;
+        var img = go.GetComponent<Image>();
+        var btn = go.GetComponent<Button>();
+        btn.targetGraphic = img;
+        PixelUiStyle.ApplyButton(img, btn, new Color(0.28f, 0.34f, 0.44f, 1f));
+        btn.onClick.AddListener(onClick);
+        var t = CreateText(go.transform, f, 14, FontStyle.Bold, TextAnchor.MiddleCenter);
+        t.text = label;
+        Stretch((RectTransform)t.transform, 2f);
+        return (btn, img, t);
     }
 
     private void MakeNavBtn(Transform parent, Font f, string label, float width, UnityEngine.Events.UnityAction onClick)
     {
         var go = new GameObject("NavBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
         go.transform.SetParent(parent, false);
-        go.GetComponent<LayoutElement>().preferredWidth = width;
+        var le = go.GetComponent<LayoutElement>();
+        le.preferredWidth = width;
+        le.flexibleHeight = 1f;
         var img = go.GetComponent<Image>();
         var btn = go.GetComponent<Button>();
         btn.targetGraphic = img;
@@ -383,7 +833,12 @@ public class SettlerInfoPanel : MonoBehaviour
         Stretch((RectTransform)t.transform, 2f);
     }
 
-    private Font GetFont() => font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    private Font GetFont()
+    {
+        if (font != null) return font;
+        Font builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return builtin != null ? builtin : Resources.GetBuiltinResource<Font>("Arial.ttf");
+    }
 
     private static Text CreateText(Transform parent, Font f, int size, FontStyle style, TextAnchor align)
     {

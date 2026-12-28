@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.EventSystems;
 
 [RequireComponent(typeof(Camera))]
 public class CameraZoom : MonoBehaviour
@@ -19,6 +20,7 @@ public class CameraZoom : MonoBehaviour
     public float startSize = 7f;
     private float targetSize;
     private float velocity;
+
     void Start()
     {
         cam = GetComponent<Camera>();
@@ -26,9 +28,21 @@ public class CameraZoom : MonoBehaviour
         cam.orthographicSize = targetSize;
     }
 
+    public void SetZoom(float size, bool instant = true)
+    {
+        if (cam == null) cam = GetComponent<Camera>();
+        targetSize = Mathf.Clamp(size, minSize, maxSize);
+        velocity = 0f;
+        if (instant && cam != null)
+        {
+            cam.orthographicSize = targetSize;
+        }
+    }
+
     void Update()
     {
-        if (!BuildingInteractionUI.IsAnyOpen && !GamePause.IsPaused)
+        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        if (!BuildingInteractionUI.IsAnyOpen && !GamePause.IsPaused && !overUi)
         {
             float scroll = Input.GetAxis("Mouse ScrollWheel");
 
@@ -37,16 +51,17 @@ public class CameraZoom : MonoBehaviour
                 targetSize -= scroll * zoomSpeed;
                 targetSize = Mathf.Clamp(targetSize, minSize, maxSize);
             }
-        }
-        if (smoothTime > 0f)
-        {
-            // unscaledDeltaTime: на паузе deltaTime = 0, и SmoothDamp с ним может выдать NaN
-            cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, targetSize, ref velocity, smoothTime,
-                Mathf.Infinity, Time.unscaledDeltaTime);
-        }
-        else
-        {
-            cam.orthographicSize = targetSize;
+
+            if (smoothTime > 0f)
+            {
+                // unscaledDeltaTime: на паузе deltaTime = 0, и SmoothDamp с ним может выдать NaN
+                cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, targetSize, ref velocity, smoothTime,
+                    Mathf.Infinity, Time.unscaledDeltaTime);
+            }
+            else
+            {
+                cam.orthographicSize = targetSize;
+            }
         }
     }
 }
