@@ -58,6 +58,12 @@ public class PlacementSystem : MonoBehaviour
     {
         if (GamePause.IsPaused) return;
 
+        if (ColonyHud.IsModalOpen || BuildingInteractionUI.IsAnyOpen)
+        {
+            if (isPlacing) StopPlacing();
+            return;
+        }
+
         if (Input.GetKeyDown(cycleNextKey)) CycleBuilding(+1);
         if (Input.GetKeyDown(cyclePrevKey)) CycleBuilding(-1);
 

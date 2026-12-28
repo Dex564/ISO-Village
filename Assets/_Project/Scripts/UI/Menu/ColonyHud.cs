@@ -1,3 +1,4 @@
+﻿using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,9 @@ public class ColonyHud : MonoBehaviour
     private float nextRefresh;
     private readonly StringBuilder sb = new StringBuilder(300);
 
+    private Button pauseBtn;
+    private readonly Dictionary<int, Button> speedButtons = new();
+
     public void Init(ColonyLife owner)
     {
         instance = this;
@@ -37,6 +41,7 @@ public class ColonyHud : MonoBehaviour
 
     private void OnDestroy()
     {
+        GamePause.OnStateChanged -= RefreshSpeedButtons;
         if (instance == this) instance = null;
         IsModalOpen = false;
     }
@@ -229,8 +234,14 @@ public class ColonyHud : MonoBehaviour
         rect.anchoredPosition = new Vector2(0f, -10f);
         rect.sizeDelta = new Vector2(820f, 170f);
 
-        info = CreateText(top.transform, 21, TextAnchor.UpperCenter);
-        Stretch(info.rectTransform, 16f);
+        info = CreateText(top.transform, 21, TextAnchor.UpperLeft);
+        RectTransform infoRect = info.rectTransform;
+        infoRect.anchorMin = Vector2.zero;
+        infoRect.anchorMax = Vector2.one;
+        infoRect.offsetMin = new Vector2(18f, 20f);
+        infoRect.offsetMax = new Vector2(-252f, -16f);
+
+        BuildSpeedControls(top.transform);
 
         Image track = CreateImage(top.transform, "DayTrack", new Color(0f, 0f, 0f, 0.5f));
         RectTransform trackRect = track.rectTransform;
@@ -300,5 +311,72 @@ public class ColonyHud : MonoBehaviour
     {
         rect.anchoredPosition = new Vector2(0f, y);
         rect.sizeDelta = new Vector2(width, height);
+    }
+
+    private void BuildSpeedControls(Transform parent)
+    {
+        var row = new GameObject("SpeedRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+        row.transform.SetParent(parent, false);
+
+        var rt = (RectTransform)row.transform;
+        rt.anchorMin = new Vector2(1f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(1f, 1f);
+        rt.anchoredPosition = new Vector2(-14f, -14f);
+        rt.sizeDelta = new Vector2(230f, 36f);
+
+        var hl = row.GetComponent<HorizontalLayoutGroup>();
+        hl.spacing = 6f;
+        hl.childControlWidth = true;
+        hl.childControlHeight = true;
+        hl.childForceExpandWidth = true;
+        hl.childForceExpandHeight = true;
+
+        pauseBtn = MakeSpeedButton(row.transform, "❚❚", () => GamePause.TogglePause());
+
+        foreach (int spd in GamePause.Speeds)
+        {
+            int captured = spd;
+            speedButtons[spd] = MakeSpeedButton(row.transform, $"×{spd}", () =>
+            {
+                if (IsModalOpen) return;
+                if (GamePause.IsPaused) GamePause.Set(false);
+                GamePause.SetSpeed(captured);
+            });
+        }
+
+        GamePause.OnStateChanged -= RefreshSpeedButtons;
+        GamePause.OnStateChanged += RefreshSpeedButtons;
+        RefreshSpeedButtons(GamePause.IsPaused, GamePause.Speed);
+    }
+
+    private Button MakeSpeedButton(Transform parent, string label, System.Action onClick)
+    {
+        Image img = CreateImage(parent, "SpeedBtn", Color.white);
+        var btn = img.gameObject.AddComponent<Button>();
+        btn.targetGraphic = img;
+        PixelUiStyle.ApplyButton(img, btn, new Color(0.32f, 0.48f, 0.65f, 1f));
+        btn.onClick.AddListener(() => onClick());
+
+        Text t = CreateText(img.transform, 18, TextAnchor.MiddleCenter);
+        t.text = label;
+        Stretch(t.rectTransform, 2f);
+        return btn;
+    }
+
+    private void RefreshSpeedButtons(bool paused, int speed)
+    {
+        if (pauseBtn != null)
+            pauseBtn.GetComponent<Image>().color = paused
+                ? new Color(0.85f, 0.45f, 0.35f, 1f)
+                : new Color(0.28f, 0.34f, 0.44f, 1f);
+
+        foreach (var kv in speedButtons)
+        {
+            bool active = !paused && kv.Key == speed;
+            kv.Value.GetComponent<Image>().color = active
+                ? new Color(0.85f, 0.68f, 0.28f, 1f)
+                : new Color(0.28f, 0.34f, 0.44f, 1f);
+        }
     }
 }

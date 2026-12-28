@@ -42,6 +42,10 @@ public class AreaSelector : MonoBehaviour
     private bool tooLarge;
     public bool IsModeActive => active != null;
 
+    public DesignationTool[] Tools => tools;
+    public DesignationTool ActiveTool => active;
+    public bool RemoveMode { get; set; }
+
     private void Reset()
     {
         tools = new[] { new DesignationTool() };
@@ -58,7 +62,7 @@ public class AreaSelector : MonoBehaviour
         if (map == null || map.Size == 0 || overlay == null) return;
         if (GamePause.IsPaused)
         {
-            if (dragging) EndDrag();    // пока окно открыто, отпускание кнопки можно пропустить
+            if (dragging) EndDrag();
             return;
         }
 
@@ -68,7 +72,7 @@ public class AreaSelector : MonoBehaviour
             return;
         }
 
-        HandleToolKeys();
+        //HandleToolKeys();
         if (active == null) return;
 
         if (Input.GetKeyDown(cancelKey))
@@ -93,7 +97,7 @@ public class AreaSelector : MonoBehaviour
         Vector2Int end = ClampToMap(map, raw);
         Vector2Int min = Vector2Int.Min(dragStart, end);
         Vector2Int max = Vector2Int.Max(dragStart, end);
-        bool remove = Input.GetKey(removeModifier);
+        bool remove = RemoveMode || Input.GetKey(removeModifier);
 
         if (!hasLast || min != lastMin || max != lastMax || remove != lastRemove)
         {
@@ -223,6 +227,21 @@ public class AreaSelector : MonoBehaviour
         int maxY = minY + map.Size - 1;
         return new Vector2Int(Mathf.Clamp(p.x, minX, maxX), Mathf.Clamp(p.y, minY, maxY));
     }
+
+    public void SetTool(DesignationTool tool)
+    {
+        if (tool == null || active == tool)
+        {
+            ExitMode();
+            return;
+        }
+
+        if (placement != null && placement.IsPlacing) placement.StopPlacing();
+        active = tool;
+        EndDrag();
+    }
+
+    public void Deactivate() => ExitMode();
 
     private void OnGUI()
     {

@@ -1,24 +1,51 @@
+﻿using System;
 using UnityEngine;
 
-/// <summary>
-/// Одно общее место, где хранится «стоит ли игра на паузе».
-/// Time.timeScale = 0 останавливает только время: Update и клики продолжают работать,
-/// поэтому скрипты с вводом сами проверяют GamePause.IsPaused.
-/// </summary>
 public static class GamePause
 {
+    public static readonly int[] Speeds = { 1, 2, 3, 5, 10 };
+
     public static bool IsPaused { get; private set; }
-    public static int Speed { get; private set; } = 1;  // клавиши 1, 2, 3
+    public static int Speed { get; private set; } = 1;
+
+    public static event Action<bool, int> OnStateChanged;
 
     public static void Set(bool paused)
     {
         IsPaused = paused;
-        Time.timeScale = paused ? 0f : Speed;
+        ApplyTimeScale();
+        OnStateChanged?.Invoke(IsPaused, Speed);
     }
+
+    public static void TogglePause() => Set(!IsPaused);
 
     public static void SetSpeed(int speed)
     {
-        Speed = speed;
-        Set(IsPaused);
+        Speed = NormalizeSpeed(speed);
+        ApplyTimeScale();
+        OnStateChanged?.Invoke(IsPaused, Speed);
+    }
+
+    public static void CycleSpeed()
+    {
+        int idx = Array.IndexOf(Speeds, Speed);
+        int next = Speeds[(idx + 1 + Speeds.Length) % Speeds.Length];
+        SetSpeed(next);
+    }
+
+    private static int NormalizeSpeed(int speed)
+    {
+        if (speed <= 1) return 1;
+        int best = Speeds[0];
+        for (int i = 0; i < Speeds.Length; i++)
+        {
+            if (Speeds[i] <= speed) best = Speeds[i];
+        }
+        return best;
+    }
+
+    private static void ApplyTimeScale()
+    {
+        Time.timeScale = IsPaused ? 0f : Speed;
     }
 }

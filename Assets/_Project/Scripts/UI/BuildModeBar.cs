@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,6 +10,11 @@ public class BuildModeBar : MonoBehaviour
     [SerializeField] private TMP_Text titleText;
     [SerializeField] private TMP_Text descriptionText;
     [SerializeField] private TMP_Text hintText;
+
+    [Header("Позиция и слой")]
+    [SerializeField] private int canvasSortingOrder = 50;
+    [SerializeField] private float bottomMargin = 56f;
+    [SerializeField] private Vector2 barSize = new Vector2(820f, 112f);
 
     [Header("Анимация появления")]
     [SerializeField] private float fadeSpeed = 10f;
@@ -29,8 +34,29 @@ public class BuildModeBar : MonoBehaviour
         canvasGroup.blocksRaycasts = false;
         targetAlpha = 0f;
 
+        ApplyBottomLayout();
+
         if (hintText != null)
             hintText.text = controlsHint;
+    }
+
+    private void ApplyBottomLayout()
+    {
+        Canvas parentCanvas = GetComponentInParent<Canvas>();
+        if (parentCanvas != null)
+        {
+            parentCanvas.overrideSorting = true;
+            parentCanvas.sortingOrder = canvasSortingOrder;
+        }
+
+        if (transform is RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, bottomMargin);
+            rt.sizeDelta = barSize;
+        }
     }
 
     private void Update()

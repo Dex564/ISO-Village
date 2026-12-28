@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// «Жизнь» колонии: идёт время, на рассвете расходуются припасы, случаются события, выполняются цели.
@@ -96,9 +96,12 @@ public class ColonyLife : MonoBehaviour
 
     private static void HandleSpeedKeys()
     {
+        if (ColonyHud.IsModalOpen || ControlsHelp.IsOpen) return;
+
         if (Input.GetKeyDown(KeyCode.Alpha1)) GamePause.SetSpeed(1);
         if (Input.GetKeyDown(KeyCode.Alpha2)) GamePause.SetSpeed(2);
         if (Input.GetKeyDown(KeyCode.Alpha3)) GamePause.SetSpeed(3);
+        if (Input.GetKeyDown(KeyCode.Space)) GamePause.TogglePause();
     }
 
     private void NewDay()

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 public static class PixelUiStyle
@@ -12,6 +12,8 @@ public static class PixelUiStyle
     public static Sprite PanelSprite => panelSprite != null ? panelSprite : (panelSprite = CreatePanelSprite());
     public static Sprite InsetSprite => insetSprite != null ? insetSprite : (insetSprite = CreateInsetSprite());
     public static Sprite ButtonSprite => buttonSprite != null ? buttonSprite : (buttonSprite = CreateButtonSprite());
+
+    private static readonly System.Collections.Generic.Dictionary<ResourceType, Sprite> resourceIcons = new();
 
     public static void ApplyPanel(Image image)
     {
@@ -204,5 +206,91 @@ public static class PixelUiStyle
             filterMode = FilterMode.Point,
             wrapMode = TextureWrapMode.Clamp
         };
+    }
+
+    public static Sprite GetResourceIcon(ResourceType type)
+    {
+        if (resourceIcons.TryGetValue(type, out Sprite cached) && cached != null)
+            return cached;
+
+        Sprite created = CreateResourceIcon(type);
+        resourceIcons[type] = created;
+        return created;
+    }
+
+    private static Sprite CreateResourceIcon(ResourceType type)
+    {
+        const int size = 16;
+        var tex = NewPixelTexture(size);
+        Color clear = new Color(0f, 0f, 0f, 0f);
+        Color outline = new Color(0.07f, 0.06f, 0.09f, 1f);
+
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                tex.SetPixel(x, y, clear);
+
+        void Px(int x, int y, Color c)
+        {
+            if (x >= 0 && x < size && y >= 0 && y < size)
+                tex.SetPixel(x, y, c);
+        }
+
+        void RectFill(int x0, int y0, int w, int h, Color c)
+        {
+            for (int y = y0; y < y0 + h; y++)
+                for (int x = x0; x < x0 + w; x++)
+                    Px(x, y, c);
+        }
+
+        switch (type)
+        {
+            case ResourceType.Coins:
+                // Монета с ободком и бликом
+                RectFill(4, 3, 8, 10, outline);
+                RectFill(5, 4, 6, 8, new Color(0.96f, 0.74f, 0.18f, 1f));
+                RectFill(6, 5, 4, 6, new Color(1f, 0.88f, 0.36f, 1f));
+                RectFill(7, 6, 2, 4, new Color(1f, 0.97f, 0.75f, 1f));
+                break;
+
+            case ResourceType.Wood:
+                // Бревно с торцом и кольцами
+                RectFill(2, 5, 12, 6, outline);
+                RectFill(3, 6, 9, 4, new Color(0.56f, 0.33f, 0.16f, 1f));
+                RectFill(3, 9, 9, 1, new Color(0.72f, 0.46f, 0.24f, 1f));
+                RectFill(11, 6, 2, 4, new Color(0.88f, 0.70f, 0.48f, 1f));
+                Px(12, 7, new Color(0.56f, 0.33f, 0.16f, 1f));
+                break;
+
+            case ResourceType.Stone:
+                // Гранёный камень
+                RectFill(3, 3, 10, 9, outline);
+                RectFill(4, 4, 8, 7, new Color(0.52f, 0.56f, 0.62f, 1f));
+                RectFill(4, 8, 5, 3, new Color(0.76f, 0.81f, 0.87f, 1f));
+                RectFill(9, 4, 3, 4, new Color(0.36f, 0.40f, 0.46f, 1f));
+                break;
+
+            case ResourceType.Food:
+                // Яблоко с листиком
+                RectFill(4, 2, 8, 10, outline);
+                RectFill(5, 3, 6, 8, new Color(0.84f, 0.23f, 0.21f, 1f));
+                RectFill(6, 8, 2, 2, new Color(1f, 0.68f, 0.62f, 1f));
+                RectFill(8, 12, 3, 2, outline);
+                RectFill(9, 12, 2, 2, new Color(0.28f, 0.76f, 0.34f, 1f));
+                Px(7, 11, new Color(0.45f, 0.26f, 0.12f, 1f));
+                break;
+
+            case ResourceType.Wheat:
+                // Колос пшеницы
+                RectFill(7, 2, 2, 12, new Color(0.72f, 0.52f, 0.16f, 1f));
+                RectFill(4, 5, 3, 2, new Color(0.98f, 0.82f, 0.28f, 1f));
+                RectFill(9, 6, 3, 2, new Color(0.98f, 0.82f, 0.28f, 1f));
+                RectFill(4, 9, 3, 2, new Color(0.98f, 0.82f, 0.28f, 1f));
+                RectFill(9, 10, 3, 2, new Color(0.98f, 0.82f, 0.28f, 1f));
+                Px(7, 14, new Color(1f, 0.92f, 0.55f, 1f));
+                break;
+        }
+
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 16f);
     }
 }

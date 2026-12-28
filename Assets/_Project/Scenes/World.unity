@@ -565,7 +565,6 @@ GameObject:
   - component: {fileID: 283454180}
   - component: {fileID: 283454185}
   - component: {fileID: 283454186}
-  - component: {fileID: 283454187}
   - component: {fileID: 283454189}
   - component: {fileID: 283454188}
   m_Layer: 0
@@ -701,18 +700,6 @@ MonoBehaviour:
   fontSize: 20
   font: {fileID: 12800000, guid: e3265ab4bf004d28a9537516768c1c75, type: 3}
   refreshInterval: 0.2
---- !u!114 &283454187
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 283454179}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 395ce89a842223b47b795fc67c35b94a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::LevelUpNotifier
 --- !u!114 &283454188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -908,6 +895,9 @@ MonoBehaviour:
   titleText: {fileID: 399251100}
   descriptionText: {fileID: 1057912930}
   hintText: {fileID: 1722225074}
+  canvasSortingOrder: 50
+  bottomMargin: 56
+  barSize: {x: 820, y: 112}
   fadeSpeed: 10
   controlsHint: "<color=#FFD27D>[\u041B\u041A\u041C]</color> \u041F\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C   \u2022   <color=#FFD27D>[Q / E]</color> \u0412\u044B\u0431\u043E\u0440   \u2022   <color=#FFD27D>[R]</color> \u041F\u043E\u0432\u0435\u0440\u043D\u0443\u0442\u044C   \u2022   <color=#FFD27D>[B]</color> \u0412\u044B\u0439\u0442\u0438"
 --- !u!1 &304388473
@@ -2264,6 +2254,10 @@ MonoBehaviour:
   usePixelFrame: 1
   panelOffset: {x: 16, y: -16}
   minPanelWidth: 200
+  fontAsset: {fileID: 0}
+  iconOverrides: []
+  topPanelReserveHeight: 190
+  topPanelReserveWidth: 840
 --- !u!1 &1546476402
 GameObject:
   m_ObjectHideFlags: 0
@@ -2600,6 +2594,61 @@ MonoBehaviour:
   m_ChildScaleWidth: 0
   m_ChildScaleHeight: 0
   m_ReverseArrangement: 0
+--- !u!1 &1613118464
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1613118465}
+  - component: {fileID: 1613118466}
+  m_Layer: 0
+  m_Name: UI
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1613118465
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1613118464}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1613118466
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1613118464}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2aad3ee7a7d981642aa727d3d908cd2e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ResourceDesignationBar
+  font: {fileID: 0}
+  sortingOrder: 48
+  bottomMargin: 14
+  toggleButtonWidth: 190
+  toggleButtonHeight: 42
+  barHeight: 56
+  toggleColor: {r: 0.28, g: 0.42, b: 0.58, a: 1}
+  activeToolColor: {r: 0.82, g: 0.62, b: 0.22, a: 1}
+  idleToolColor: {r: 0.32, g: 0.36, b: 0.44, a: 1}
+  modeAssignColor: {r: 0.25, g: 0.56, b: 0.36, a: 1}
+  modeRemoveColor: {r: 0.68, g: 0.26, b: 0.26, a: 1}
 --- !u!1 &1722225072
 GameObject:
   m_ObjectHideFlags: 0
@@ -3176,6 +3225,7 @@ SceneRoots:
   - {fileID: 624194745}
   - {fileID: 1176320933}
   - {fileID: 1362088511}
+  - {fileID: 1613118465}
   - {fileID: 1794954901}
   - {fileID: 1937569016}
   - {fileID: 930386938}

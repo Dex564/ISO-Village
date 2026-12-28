@@ -16,7 +16,17 @@ MonoBehaviour:
   moveSpeed: 1.5
   skills:
   - skill: 0
-    maxLevel: 20
+    maxLevel: 50
+  - skill: 1
+    maxLevel: 10
+  - skill: 2
+    maxLevel: 30
+  - skill: 3
+    maxLevel: 10
+  - skill: 4
+    maxLevel: 35
+  - skill: 5
+    maxLevel: 5
   modifiers:
   - label: "\u0411\u043E\u043D\u0443\u0441\u043D\u0430\u044F \u0434\u043E\u0431\u044B\u0447\u0430 \u043A\u0430\u043C\u043D\u044F"
     type: 1
