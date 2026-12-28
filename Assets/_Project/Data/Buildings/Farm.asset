@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42e5f3e058d708c4e95bef0ace343c13, type: 3}
+  m_Name: Farm
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingData
+  buildingNameID: Farm
+  buildingName: "\u0424\u0435\u0440\u043C\u0430"
+  buildingPrefab: {fileID: 7010427101364325981, guid: 93718e9d6dbe43144a31f3fc777e45bf, type: 3}
+  footprint: {x: 3, y: 4}
+  requiredTownHallLevel: 2
+  coins: 15
+  wood: 20
+  stone: 10
