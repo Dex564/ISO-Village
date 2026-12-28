@@ -25,6 +25,23 @@ public abstract class BuildingInteractable : MonoBehaviour
         Footprint = footprint;
     }
 
+    private PlacementBonus.Result bonus;
+    private float nextBonusCheck;
+
+    // Деревья и камни вокруг со временем убывают, поэтому пересчитываем раз в пару секунд
+    public PlacementBonus.Result Bonus
+    {
+        get
+        {
+            if (Time.time >= nextBonusCheck)
+            {
+                nextBonusCheck = Time.time + 2f;
+                bonus = PlacementBonus.Calculate(this, Origin, Footprint, gameObject);
+            }
+            return bonus;
+        }
+    }
+
     protected virtual void Start()
     {
         WorldMap map = WorldMap.Instance;
@@ -66,7 +83,8 @@ public abstract class BuildingInteractable : MonoBehaviour
     public virtual string GetStatusText()
     {
         if (!canAssignWorker) return "Пассивное здание";
-        return AssignedWorker != null ? $"Рабочий: {AssignedWorker.DisplayName}" : "Рабочий не назначен";
+        string worker = AssignedWorker != null ? $"Рабочий: {AssignedWorker.DisplayName}" : "Рабочий не назначен";
+        return Bonus.applies ? $"{worker}\n{Bonus.Text}" : worker;
     }
 
     protected virtual void OnDestroy()

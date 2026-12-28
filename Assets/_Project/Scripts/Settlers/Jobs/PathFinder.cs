@@ -10,6 +10,31 @@ public static class Pathfinder
     };
 
 
+    // Буферы создаются один раз и переиспользуются. На карте 500×500 это 250 000 клеток:
+    // выделять и очищать такие массивы на каждый поиск — заметные рывки (сборка мусора).
+    // Вместо очистки у каждого поиска свой номер: клетка «посещена», если на ней стоит этот номер.
+    private static float[] g;
+    private static int[] parent;
+    private static int[] visited;
+    private static int[] closed;
+    private static int searchId;
+    private static readonly MinHeap heap = new MinHeap();
+
+    private static void PrepareBuffers(int total)
+    {
+        if (g == null || g.Length != total)
+        {
+            g = new float[total];
+            parent = new int[total];
+            visited = new int[total];
+            closed = new int[total];
+            searchId = 0;
+        }
+
+        searchId++;
+        heap.Clear();
+    }
+
     public static List<Vector2Int> FindPath(WorldMap map, Vector2Int start, Vector2Int goal)
     {
         if (map == null || !map.InBounds(start) || !map.InBounds(goal)) return null;
@@ -70,29 +95,21 @@ public static class Pathfinder
 
         if (IsGoal(start)) return new List<Vector2Int>();
 
-        float[] g = new float[total];
-        int[] parent = new int[total];
-        bool[] closed = new bool[total];
+        PrepareBuffers(total);
 
-        for (int i = 0; i < total; i++)
-        {
-            g[i] = float.MaxValue;
-            parent[i] = -1;
-        }
-
-        var heap = new MinHeap();
         int startIndex = Index(start);
         g[startIndex] = 0f;
+        visited[startIndex] = searchId;
         heap.Push(startIndex, Heuristic(start));
 
         while (heap.Count > 0)
         {
             int cur = heap.Pop();
-            if (closed[cur]) continue;
-            closed[cur] = true;
+            if (closed[cur] == searchId) continue;
+            closed[cur] = searchId;
 
             Vector2Int cp = new Vector2Int(cur % size + origin.x, cur / size + origin.y);
-            if (IsGoal(cp)) return Reconstruct(parent, cur, startIndex, origin, size);
+            if (IsGoal(cp)) return Reconstruct(cur, startIndex, origin, size);
 
             for (int d = 0; d < Dirs.Length; d++)
             {
@@ -101,7 +118,7 @@ public static class Pathfinder
                 if (nc == null || !nc.Walkable) continue;
 
                 int ni = Index(np);
-                if (closed[ni]) continue;
+                if (closed[ni] == searchId) continue;
 
                 if (d >= 4)
                 {
@@ -111,8 +128,9 @@ public static class Pathfinder
                 }
 
                 float ng = g[cur] + Dist(Dirs[d]);
-                if (ng >= g[ni]) continue;
+                if (visited[ni] == searchId && ng >= g[ni]) continue;
 
+                visited[ni] = searchId;
                 g[ni] = ng;
                 parent[ni] = cur;
                 heap.Push(ni, ng + Heuristic(np));
@@ -122,7 +140,7 @@ public static class Pathfinder
         return null;
     }
 
-    private static List<Vector2Int> Reconstruct(int[] parent, int cur, int startIndex, Vector2Int origin, int size)
+    private static List<Vector2Int> Reconstruct(int cur, int startIndex, Vector2Int origin, int size)
     {
         var path = new List<Vector2Int>();
 
@@ -142,6 +160,12 @@ public static class Pathfinder
         private readonly List<float> keys = new List<float>();
 
         public int Count => items.Count;
+
+        public void Clear()
+        {
+            items.Clear();
+            keys.Clear();
+        }
 
         public void Push(int item, float key)
         {

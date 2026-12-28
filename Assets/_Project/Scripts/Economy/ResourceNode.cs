@@ -65,10 +65,11 @@ public class ResourceNode : MonoBehaviour
 
     private void Deplete()
     {
+
+        if (JobBoard.Instance != null) JobBoard.Instance.Cancel(this);
+
         WorldMap map = WorldMap.Instance;
         if (map != null) map.Free(CellPos, Vector2Int.one, gameObject);
-
-        if (JobBoard.Instance != null) JobBoard.Instance.Remove(this);
 
         Destroy(gameObject);
     }

@@ -7,10 +7,14 @@ public class GameBootstrap : MonoBehaviour
     [SerializeField] private BuildingSpawner buildingManager;
     [SerializeField] private GameObject[] settlerPrefabs;
 
+    [SerializeField] private float autoSaveSeconds = 120f;
+
+    private bool worldReady;
+    private float autoSaveTimer;
+
     private void Start()
     {
-        SaveManager.OnBeforeSave += SettlerSave.Capture;
-        SaveManager.OnBeforeSave += SettlementSave.Capture;
+        gameObject.AddComponent<ControlsHelp>();
 
         worldGenerator.OnWorldGenerated += OnWorldReady;
 
@@ -31,11 +35,31 @@ public class GameBootstrap : MonoBehaviour
 
             SettlerSave.ApplyAll(worldMap, settlerPrefabs);
             SettlerSave.SpawnStarting(settlerPrefabs, Vector2Int.zero);
+
+            gameObject.AddComponent<ColonyLife>().Init(settlerPrefabs);
+
+            // Подписываемся только после успешной загрузки. Иначе при ошибке на полпути
+            // сохранение перезаписало бы список поселенцев пустым.
+            SaveManager.OnBeforeSave += SettlerSave.Capture;
+            SaveManager.OnBeforeSave += SettlementSave.Capture;
+            worldReady = true;
         }
         finally
         {
             worldGenerator.OnWorldGenerated -= OnWorldReady;
         }
+    }
+
+    private void Update()
+    {
+        if (!worldReady) return;
+
+        // unscaled — чтобы отсчёт не зависел от паузы
+        autoSaveTimer += Time.unscaledDeltaTime;
+        if (autoSaveTimer < autoSaveSeconds) return;
+
+        autoSaveTimer = 0f;
+        SaveManager.Save();
     }
 
     private void OnDestroy()

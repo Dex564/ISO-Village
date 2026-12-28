@@ -15,7 +15,8 @@ public class FarmBuilding : BuildingInteractable
     {
         if (!IsRipe)
         {
-            growProgress = Mathf.Min(growDurationSeconds, growProgress + Time.deltaTime);
+            growProgress = Mathf.Min(growDurationSeconds, growProgress + Time.deltaTime
+                * ColonyRules.GrowthMultiplier(ColonyLife.Season) * Bonus.Multiplier);
         }
     }
 
@@ -24,7 +25,7 @@ public class FarmBuilding : BuildingInteractable
         if (!IsRipe) return;
 
         float speed = SkillProgression.SpeedMultiplier(worker.Skills.GetLevel(requiredSkill));
-        harvestProgress += deltaTime * speed;
+        harvestProgress += deltaTime * speed * ColonyLife.WorkMultiplier;
 
         if (harvestProgress >= harvestDurationSeconds)
         {
@@ -37,6 +38,9 @@ public class FarmBuilding : BuildingInteractable
 
     public override string GetStatusText()
     {
+        if (!IsRipe && ColonyLife.Season == Season.Winter)
+            return $"{base.GetStatusText()}\nЗимой пшеница не растёт";
+
         if (!IsRipe)
         {
             float pct = (growProgress / growDurationSeconds) * 100f;

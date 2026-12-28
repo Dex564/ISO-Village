@@ -71,10 +71,22 @@ public class MainMenuController : MonoBehaviour
             {
                 if (SaveManager.LoadWorld(w.id))
                     SceneManager.LoadScene(GameSceneName);
+                else
+                    ui.seedText.text = "(сохранение повреждено)";
             });
 
+            // Первый клик только спрашивает, второй удаляет
+            TMP_Text deleteLabel = ui.deleteButton.GetComponentInChildren<TMP_Text>();
+            bool confirming = false;
             ui.deleteButton.onClick.AddListener(() =>
             {
+                if (!confirming)
+                {
+                    confirming = true;
+                    if (deleteLabel != null) deleteLabel.text = "Да?";
+                    return;
+                }
+
                 SaveManager.DeleteWorld(w.id);
                 RefreshWorldList();
             });

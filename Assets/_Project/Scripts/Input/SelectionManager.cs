@@ -31,6 +31,7 @@ public class SelectionManager : MonoBehaviour
 
     private void Update()
     {
+        if (GamePause.IsPaused) return;
         if (!Input.GetMouseButtonDown(selectMouseButton)) return;
 
         if (placement != null && placement.IsPlacing) return;

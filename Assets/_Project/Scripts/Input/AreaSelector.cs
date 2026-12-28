@@ -1,5 +1,6 @@
 ﻿using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class AreaSelector : MonoBehaviour
 {
@@ -55,6 +56,11 @@ public class AreaSelector : MonoBehaviour
     {
         WorldMap map = WorldMap.Instance;
         if (map == null || map.Size == 0 || overlay == null) return;
+        if (GamePause.IsPaused)
+        {
+            if (dragging) EndDrag();    // пока окно открыто, отпускание кнопки можно пропустить
+            return;
+        }
 
         if (placement != null && placement.IsPlacing)
         {
@@ -74,7 +80,8 @@ public class AreaSelector : MonoBehaviour
 
         Vector2Int raw = map.WorldToCell(mainCamera.ScreenToWorldPoint(Input.mousePosition));
 
-        if (!dragging && Input.GetMouseButtonDown(selectMouseButton) && map.InBounds(raw))
+        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        if (!dragging && !overUi && Input.GetMouseButtonDown(selectMouseButton) && map.InBounds(raw))
         {
             dragging = true;
             dragStart = raw;

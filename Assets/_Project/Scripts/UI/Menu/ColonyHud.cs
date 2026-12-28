@@ -1,0 +1,304 @@
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Интерфейс колонии: верхняя панель, окно события, затемнение ночью и зимой,
+/// подсказка у курсора при стройке. Всё создаётся из кода.
+/// </summary>
+public class ColonyHud : MonoBehaviour
+{
+    private static readonly string[] SeasonNames = { "Весна", "Лето", "Осень", "Зима" };
+    private static readonly Color NightColor = new Color(0.03f, 0.05f, 0.2f, 0.5f);
+    private static readonly Color DuskColor = new Color(0.55f, 0.22f, 0.05f, 0.18f);
+    private static readonly Color DayColor = new Color(0.55f, 0.22f, 0.05f, 0f);
+    private static readonly Color WinterDayColor = new Color(0.75f, 0.85f, 1f, 0.16f);
+
+    public static bool IsModalOpen { get; private set; }
+    private static ColonyHud instance;
+
+    private ColonyLife life;
+    private Image tint;
+    private Image dayBar;
+    private Text info;
+    private Text cursorHint;
+    private Transform canvas;
+    private Transform modalCanvas;
+    private GameObject modal;
+    private float nextRefresh;
+    private readonly StringBuilder sb = new StringBuilder(300);
+
+    public void Init(ColonyLife owner)
+    {
+        instance = this;
+        life = owner;
+        BuildUi();
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+        IsModalOpen = false;
+    }
+
+    private void Update()
+    {
+        if (life == null) return;
+
+        ColonyData data = ColonyLife.Data;
+        tint.color = SkyColor(data.dayProgress, ColonyLife.Season);
+        dayBar.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(data.dayProgress), 1f);
+
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + 0.25f;
+        info.text = BuildText(data);
+    }
+
+    // 0..0.55 — день, 0.55..0.7 — закат, 0.7..0.92 — ночь, дальше рассвет
+    private static Color SkyColor(float t, Season season)
+    {
+        Color day = season == Season.Winter ? WinterDayColor : DayColor;
+
+        if (t < 0.55f) return day;
+        if (t < 0.7f) return Color.Lerp(day, DuskColor, (t - 0.55f) / 0.15f);
+        if (t < 0.78f) return Color.Lerp(DuskColor, NightColor, (t - 0.7f) / 0.08f);
+        if (t < 0.92f) return NightColor;
+        return Color.Lerp(NightColor, day, (t - 0.92f) / 0.08f);
+    }
+
+    private string BuildText(ColonyData data)
+    {
+        int people = Settler.All.Count;
+        int food = ResourceService.Get(ResourceType.Food);
+        int perDay = people * ColonyRules.FoodPerSettler;
+        int untilWinter = ColonyRules.DaysUntilWinter(data.day);
+        SettlementProgression prog = SettlementProgression.Instance;
+
+        sb.Clear();
+        sb.Append("<b>Год ").Append(ColonyRules.YearOf(data.day))
+          .Append("  •  ").Append(SeasonNames[(int)ColonyLife.Season])
+          .Append("  •  День ").Append(data.day).Append("</b>   ×").Append(GamePause.Speed).Append('\n');
+
+        sb.Append("Жители ").Append(people);
+        if (prog != null) sb.Append('/').Append(prog.PopulationCap);
+        sb.Append("   •   Еда ").Append(food).Append(" (−").Append(perDay).Append(" в день)\n");
+
+        if (untilWinter > 0)
+        {
+            int winterFood = perDay * ColonyRules.DaysPerSeason;
+            int winterWood = people * ColonyRules.WinterWoodPerSettler * ColonyRules.DaysPerSeason;
+            sb.Append("До зимы дней: ").Append(untilWinter)
+              .Append(". Нужно запасти еды ").Append(winterFood)
+              .Append(", дерева ").Append(winterWood).Append('\n');
+        }
+        else
+        {
+            sb.Append("<color=#BFD8FF>Зима: дров нужно ").Append(people * ColonyRules.WinterWoodPerSettler)
+              .Append(" в день</color>\n");
+        }
+
+        float multiplier = ColonyLife.WorkMultiplier;
+        if (!Mathf.Approximately(multiplier, 1f))
+        {
+            sb.Append(multiplier < 1f ? "<color=#FF7B6B>" : "<color=#8CFF8C>")
+              .Append("Скорость работы ").Append(Mathf.RoundToInt(multiplier * 100f)).Append('%');
+            if (data.hungryDays > 0) sb.Append(" • голод");
+            if (data.cold) sb.Append(" • холод");
+            sb.Append("</color>\n");
+        }
+
+        ColonyGoal goal = life.CurrentGoal;
+        if (goal != null)
+        {
+            sb.Append("<color=#FFD27D>Цель: ").Append(goal.text).Append("  (")
+              .Append(Mathf.Min(goal.progress(), goal.target)).Append('/').Append(goal.target).Append(")</color>");
+        }
+        else
+        {
+            sb.Append("<color=#FFD27D>Все цели выполнены</color>");
+        }
+        return sb.ToString();
+    }
+
+    // ---------- Окно события ----------
+
+    public void ShowEvent(ColonyEvent e)
+    {
+        var buttons = new (string, bool, System.Action)[e.choices.Length];
+        for (int i = 0; i < e.choices.Length; i++)
+        {
+            EventChoice choice = e.choices[i];
+            buttons[i] = (choice.label, life.CanChoose(choice), () => life.Choose(choice));
+        }
+        ShowModal(e.title, e.text, buttons);
+    }
+
+    public void ShowVictory()
+    {
+        ShowModal("Победа!", "Ваша деревня стала настоящим городом. Можно играть дальше и строить сколько угодно.",
+            new (string, bool, System.Action)[] { ("Играть дальше", true, () => { }) });
+    }
+
+    private void ShowModal(string title, string text, (string label, bool enabled, System.Action onClick)[] buttons)
+    {
+        CloseModal();
+
+        IsModalOpen = true;
+        GamePause.Set(true);
+
+        // Затемнение на весь экран не пропускает клики в игру
+        modal = CreateImage(modalCanvas, "Modal", new Color(0f, 0f, 0f, 0.55f)).gameObject;
+        Stretch((RectTransform)modal.transform, 0f);
+
+        Image panel = CreateImage(modal.transform, "Panel", Color.white);
+        PixelUiStyle.ApplyPanel(panel);
+        float height = 230f + buttons.Length * 70f;
+        panel.rectTransform.sizeDelta = new Vector2(860f, height);
+
+        Text header = CreateText(panel.transform, 34, TextAnchor.MiddleCenter);
+        header.text = title;
+        Place(header.rectTransform, height / 2f - 50f, 800f, 50f);
+
+        Text body = CreateText(panel.transform, 24, TextAnchor.MiddleCenter);
+        body.text = text;
+        Place(body.rectTransform, height / 2f - 125f, 780f, 90f);
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var (label, enabled, onClick) = buttons[i];
+
+            Image image = CreateImage(panel.transform, "Choice", Color.white);
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            PixelUiStyle.ApplyButton(image, button, new Color(0.32f, 0.48f, 0.65f, 1f));
+            button.interactable = enabled;
+            button.onClick.AddListener(() =>
+            {
+                CloseModal();
+                onClick();
+            });
+            Place(image.rectTransform, height / 2f - 215f - i * 70f, 760f, 58f);
+
+            Text caption = CreateText(image.transform, 22, TextAnchor.MiddleCenter);
+            caption.text = enabled ? label : label + " — не хватает";
+            Stretch(caption.rectTransform, 8f);
+        }
+    }
+
+    private void CloseModal()
+    {
+        if (modal == null) return;
+
+        Destroy(modal);
+        modal = null;
+        IsModalOpen = false;
+        GamePause.Set(false);
+    }
+
+    // ---------- Подсказка у курсора ----------
+
+    public static void ShowCursorHint(string text)
+    {
+        if (instance == null) return;
+
+        bool show = !string.IsNullOrEmpty(text);
+        instance.cursorHint.gameObject.SetActive(show);
+        if (!show) return;
+
+        instance.cursorHint.text = text;
+        instance.cursorHint.rectTransform.position = Input.mousePosition + new Vector3(24f, -24f, 0f);
+    }
+
+    // ---------- Построение интерфейса ----------
+
+    private void BuildUi()
+    {
+        // Отдельный холст под всеми окнами: цвет неба не должен красить интерфейс
+        Transform sky = CreateCanvas("SkyCanvas", -10);
+        tint = CreateImage(sky, "Tint", DayColor);
+        tint.raycastTarget = false;
+        Stretch(tint.rectTransform, 0f);
+
+        canvas = CreateCanvas("ColonyCanvas", 40);
+        modalCanvas = CreateCanvas("EventCanvas", 90);
+
+        Image top = CreateImage(canvas, "TopPanel", Color.white);
+        PixelUiStyle.ApplyPanel(top);
+        RectTransform rect = top.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -10f);
+        rect.sizeDelta = new Vector2(820f, 170f);
+
+        info = CreateText(top.transform, 21, TextAnchor.UpperCenter);
+        Stretch(info.rectTransform, 16f);
+
+        Image track = CreateImage(top.transform, "DayTrack", new Color(0f, 0f, 0f, 0.5f));
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = new Vector2(0f, 0f);
+        trackRect.anchorMax = new Vector2(1f, 0f);
+        trackRect.offsetMin = new Vector2(14f, 8f);
+        trackRect.offsetMax = new Vector2(-14f, 14f);
+
+        dayBar = CreateImage(track.transform, "DayBar", new Color(1f, 0.82f, 0.35f, 1f));
+        Stretch(dayBar.rectTransform, 0f);
+
+        cursorHint = CreateText(canvas, 22, TextAnchor.UpperLeft);
+        cursorHint.rectTransform.pivot = new Vector2(0f, 1f);
+        cursorHint.rectTransform.sizeDelta = new Vector2(520f, 60f);
+        cursorHint.gameObject.SetActive(false);
+    }
+
+    private Transform CreateCanvas(string name, int order)
+    {
+        var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        go.transform.SetParent(transform, false);
+
+        var c = go.GetComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay;
+        c.sortingOrder = order;
+
+        var scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        return go.transform;
+    }
+
+    private static Image CreateImage(Transform parent, string name, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var image = go.GetComponent<Image>();
+        image.color = color;
+        return image;
+    }
+
+    private static Text CreateText(Transform parent, int size, TextAnchor alignment)
+    {
+        var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+
+        var text = go.GetComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontSize = size;
+        text.alignment = alignment;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        text.supportRichText = true;
+        return text;
+    }
+
+    private static void Stretch(RectTransform rect, float padding)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(padding, padding);
+        rect.offsetMax = new Vector2(-padding, -padding);
+    }
+
+    private static void Place(RectTransform rect, float y, float width, float height)
+    {
+        rect.anchoredPosition = new Vector2(0f, y);
+        rect.sizeDelta = new Vector2(width, height);
+    }
+}

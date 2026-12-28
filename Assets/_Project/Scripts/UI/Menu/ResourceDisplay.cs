@@ -121,7 +121,7 @@ public class ResourceDisplay : MonoBehaviour
 
         foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))
         {
-            _sb.Append(type)
+            _sb.Append(type.DisplayName())
                .Append(": ")
                .Append(ResourceService.Get(type))
                .Append('\n');

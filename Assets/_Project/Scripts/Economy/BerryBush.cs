@@ -23,13 +23,17 @@ public class BerryBush : MonoBehaviour
     {
         if (node == null) return;
 
-        if (!isRegrowing && node.Remaining <= 1)
+        // Зимой ягод нет; весной куст отрастает не сразу
+        if (ColonyLife.Season == Season.Winter)
         {
-            isRegrowing = true;
-            regrowTimer = regrowSeconds;
-            if (sr != null && emptyBushSprite != null) sr.sprite = emptyBushSprite;
-            if (JobBoard.Instance != null) JobBoard.Instance.Cancel(node);
+            if (!node.IsDepleted) node.SetRemaining(0);
+            if (!isRegrowing) StartRegrow();
+            regrowTimer = regrowSeconds * 0.5f;
+            return;
         }
+
+        // Пометку «добывать» не снимаем: когда ягоды вырастут, их снова соберут
+        if (!isRegrowing && node.IsDepleted) StartRegrow();
 
         if (isRegrowing)
         {
@@ -41,5 +45,12 @@ public class BerryBush : MonoBehaviour
                 if (sr != null && ripeBushSprite != null) sr.sprite = ripeBushSprite;
             }
         }
+    }
+
+    private void StartRegrow()
+    {
+        isRegrowing = true;
+        regrowTimer = regrowSeconds;
+        if (sr != null && emptyBushSprite != null) sr.sprite = emptyBushSprite;
     }
 }

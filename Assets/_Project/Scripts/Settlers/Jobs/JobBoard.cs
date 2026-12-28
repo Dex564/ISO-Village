@@ -14,6 +14,7 @@ public class JobBoard : MonoBehaviour
     private readonly List<ResourceNode> candidates = new List<ResourceNode>();
 
     public int Count => designated.Count;
+    public IReadOnlyList<ResourceNode> Designated => designated;
 
     private void Awake()
     {
@@ -27,7 +28,7 @@ public class JobBoard : MonoBehaviour
 
     public void Designate(ResourceNode node)
     {
-        if (node == null || node.IsDepleted || node.IsDesignated) return;
+        if (node == null || node.IsDesignated) return;
 
         node.SetDesignated(true);
         node.NextPathAttemptTime = 0f;
@@ -64,11 +65,13 @@ public class JobBoard : MonoBehaviour
         for (int i = designated.Count - 1; i >= 0; i--)
         {
             ResourceNode n = designated[i];
-            if (n == null || n.IsDepleted)
+            if (n == null)
             {
                 designated.RemoveAt(i);
                 continue;
             }
+
+            if (n.IsDepleted) continue;     // пустой куст ждёт, пока отрастёт
 
             if (n.ClaimedBy != null) continue;
             if (Time.time < n.NextPathAttemptTime) continue;

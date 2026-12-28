@@ -17,7 +17,7 @@ MonoBehaviour:
   buildingPrefab: {fileID: 6396028294699408288, guid: 3226766dbb8046842bd2ee2cc8c0a611, type: 3}
   footprint: {x: 2, y: 2}
   requiredTownHallLevel: 1
-  coins: 15
+  coins: 0
   wood: 10
   stone: 15
   displayName: 

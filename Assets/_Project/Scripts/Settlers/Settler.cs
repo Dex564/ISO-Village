@@ -52,6 +52,8 @@ public class Settler : MonoBehaviour
     private Vector2Int? pendingTargetCell;
 
     public Vector2Int CellPos { get; private set; }
+    // Клетка, в которую поселенец шагает прямо сейчас (если стоит — его клетка)
+    public Vector2Int NextCell => state == State.Moving && pathIndex < path.Count ? path[pathIndex] : CellPos;
 
     public BuildingInteractable AssignedWorkplace { get; private set; }
     public bool HasAssignedWorkplace => AssignedWorkplace != null;
@@ -121,7 +123,7 @@ public class Settler : MonoBehaviour
     {
         float levelBonus = SkillProgression.SpeedMultiplier(skills.GetLevel(resource.skill));
         float raceBonus = race != null ? race.GetWorkSpeedMultiplier(resource.skill) : 1f;
-        return levelBonus * raceBonus;
+        return levelBonus * raceBonus * ColonyLife.WorkMultiplier;
     }
 
     private void GainXp(ResourceNodeData resource)
@@ -132,7 +134,7 @@ public class Settler : MonoBehaviour
         if (skills.AddXp(resource.skill, xp, GetMaxLevel(resource.skill)))
         {
             int newLevel = skills.GetLevel(resource.skill);
-            ScreenLog.Info($"Поселенец {DisplayName} повысил уровень навыка {resource.skill} до {newLevel}");
+            ScreenLog.Info($"Поселенец {DisplayName} повысил уровень навыка «{resource.skill.DisplayName()}» до {newLevel}");
         }
     }
 
@@ -149,6 +151,12 @@ public class Settler : MonoBehaviour
     {
         AssignedWorkplace = null;
         StopWork();
+    }
+
+    public void SetDisplayName(string newName)
+    {
+        settlerName = newName;
+        name = newName;
     }
 
     public void SetStartCell(Vector2Int cell)
@@ -393,6 +401,14 @@ public class Settler : MonoBehaviour
 
         while (budget > 0f && pathIndex < path.Count)
         {
+            // Путь строился раньше: пока шли, на нём могли что-то построить
+            Cell next = map.GetCell(path[pathIndex]);
+            if (next == null || !next.Walkable)
+            {
+                StopWork();
+                return;
+            }
+
             Vector3 target = map.CellToWorld(path[pathIndex]);
             Vector3 delta = target - transform.position;
             float dist = delta.magnitude;

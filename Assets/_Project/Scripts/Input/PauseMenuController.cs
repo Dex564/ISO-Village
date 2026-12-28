@@ -2,6 +2,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+// Выполняется раньше остальных скриптов: пока режим стройки или панель здания ещё открыты,
+// мы это видим и не открываем паузу тем же нажатием Esc.
+[DefaultExecutionOrder(-100)]
 public class PauseMenuController : MonoBehaviour
 {
     public GameObject pauseMenuPanel;
@@ -11,44 +14,59 @@ public class PauseMenuController : MonoBehaviour
     [SerializeField] private Button mainMenuButton;
     [SerializeField] private Color buttonTint = Color.white;
 
-    private bool isPaused = false;
+    private PlacementSystem placement;
+    private AreaSelector areaSelector;
 
     private void Awake()
     {
+        GamePause.Set(false);
+        placement = FindAnyObjectByType<PlacementSystem>();
+        areaSelector = FindAnyObjectByType<AreaSelector>();
+
         PixelUiStyle.ApplyButton(resumeButton.GetComponent<Image>(), resumeButton, buttonTint);
         PixelUiStyle.ApplyButton(mainMenuButton.GetComponent<Image>(), mainMenuButton, buttonTint);
         pauseMenuPanel.transform.SetAsLastSibling();
     }
 
-    void Update()
+    private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
-        {
-            if (isPaused)
-                ResumeGame();
-            else
-                PauseGame();
-        }
+        if (ControlsHelp.IsOpen || ColonyHud.IsModalOpen) return;
+        if (!Input.GetKeyDown(KeyCode.Escape)) return;
+
+        if (GamePause.IsPaused) ResumeGame();
+        else if (!IsEscapeTaken()) PauseGame();
+    }
+
+    // Esc сначала закрывает то, что открыто поверх игры
+    private bool IsEscapeTaken()
+    {
+        return (placement != null && placement.IsPlacing)
+            || (areaSelector != null && areaSelector.IsModeActive)
+            || BuildingInteractionUI.IsAnyOpen;
     }
 
     public void PauseGame()
     {
         pauseMenuPanel.SetActive(true);
-        Time.timeScale = 0f;
-        isPaused = true;
+        GamePause.Set(true);
     }
 
     public void ResumeGame()
     {
         pauseMenuPanel.SetActive(false);
-        Time.timeScale = 1f;
-        isPaused = false;
+        GamePause.Set(false);
     }
 
     public void GoToMainMenu()
     {
         SaveManager.Save();
-        Time.timeScale = 1f;
+        GamePause.Set(false);
         SceneManager.LoadScene(mainMenuSceneName);
+    }
+
+    private void OnDestroy()
+    {
+        GamePause.SetSpeed(1);
+        GamePause.Set(false);
     }
 }

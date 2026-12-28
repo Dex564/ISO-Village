@@ -27,6 +27,8 @@ public class FreeCameraController : MonoBehaviour
 
     private void Update()
     {
+        if (GamePause.IsPaused) return;
+
         HandleKeyboard();
         HandleDrag();
         ClampToMap();

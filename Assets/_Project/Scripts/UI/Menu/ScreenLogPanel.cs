@@ -88,11 +88,12 @@ public class ScreenLogPanel : MonoBehaviour
         var tmp = textGo.GetComponent<TextMeshProUGUI>();
         tmp.text = message;
         tmp.color = color;
-        tmp.fontSize = 32f;
+        tmp.fontSize = 22f;
         tmp.raycastTarget = false;
 
         var le = textGo.AddComponent<LayoutElement>();
         le.minWidth = Mathf.Max(0f, minPanelWidth - layout.padding.horizontal);
+        le.preferredWidth = 420f;
 
         entries.Add(new MessageEntry { text = tmp, time = Time.unscaledTime });
 

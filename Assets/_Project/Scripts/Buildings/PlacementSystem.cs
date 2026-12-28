@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class PlacementSystem : MonoBehaviour
 {
@@ -55,6 +56,8 @@ public class PlacementSystem : MonoBehaviour
 
     private void Update()
     {
+        if (GamePause.IsPaused) return;
+
         if (Input.GetKeyDown(cycleNextKey)) CycleBuilding(+1);
         if (Input.GetKeyDown(cyclePrevKey)) CycleBuilding(-1);
 
@@ -91,14 +94,19 @@ public class PlacementSystem : MonoBehaviour
         bool limitReached = SettlementProgression.Instance != null
                             && SettlementProgression.Instance.IsBuildingLimitReached(CurrentBuilding);
         bool hasResources = HasEnoughResources(CurrentBuilding);
-        bool canPlace = unlocked
+        bool settlerInTheWay = IsSettlerInArea(origin, footprint);
+        bool canPlace = !settlerInTheWay
+                        && unlocked
                         && !limitReached
                         && hasResources
                         && map.CanPlace(origin, footprint)
                         && HasEnoughSpacing(map, origin, footprint);
         SetGhostValid(canPlace);
+        ColonyHud.ShowCursorHint(PlacementBonus.Calculate(
+            CurrentBuilding.buildingPrefab.GetComponentInChildren<BuildingInteractable>(), origin, footprint, ghost).Text);
 
-        if (Input.GetMouseButtonDown(0))
+        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        if (Input.GetMouseButtonDown(0) && !overUi)
         {
             if (limitReached)
             {
@@ -106,21 +114,36 @@ public class PlacementSystem : MonoBehaviour
             }
             else if (!unlocked)
             {
-                ScreenLog.Info($"Здание «{CurrentBuilding.buildingNameID}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
+                ScreenLog.Info($"Здание «{CurrentBuilding.buildingName}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
             }
             else if (!hasResources)
             {
-                ScreenLog.Info($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingNameID}».");
+                ScreenLog.Info($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingName}».");
             }
             else if (canPlace)
             {
                 PlaceBuilding(map, origin, footprint);
+            }
+            else if (settlerInTheWay)
+            {
+                ScreenLog.Info("Здесь стоит поселенец — отведите его.");
             }
             else
             {
                 ScreenLog.Info("Здесь нельзя строить.");
             }
         }
+    }
+
+    // Иначе здание построится прямо на поселенце и он окажется замурован
+    private static bool IsSettlerInArea(Vector2Int origin, Vector2Int footprint)
+    {
+        var area = new RectInt(origin, footprint);
+        foreach (Settler s in Settler.All)
+        {
+            if (area.Contains(s.CellPos) || area.Contains(s.NextCell)) return true;
+        }
+        return false;
     }
 
     private bool HasEnoughResources(BuildingData data)
@@ -170,6 +193,7 @@ public class PlacementSystem : MonoBehaviour
     public void StopPlacing()
     {
         isPlacing = false;
+        ColonyHud.ShowCursorHint("");
         DestroyGhost();
         if (buildModeBar != null) buildModeBar.Hide();
     }
@@ -322,7 +346,7 @@ public class PlacementSystem : MonoBehaviour
 
     private static void GetBuildingUIInfo(BuildingData data, out string title, out string desc, out Sprite icon)
     {
-        title = !string.IsNullOrEmpty(data.displayName) ? data.displayName : data.buildingNameID;
+        title = !string.IsNullOrEmpty(data.displayName) ? data.displayName : data.buildingName;
         desc = !string.IsNullOrEmpty(data.description) ? data.description : $"Монеты: {data.coins}  •  Дерево: {data.wood}  •  Камень: {data.stone}";
 
         icon = data.icon;

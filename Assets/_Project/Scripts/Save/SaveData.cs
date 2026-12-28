@@ -14,6 +14,8 @@ public class WorldMeta
 [Serializable]
 public class SaveData
 {
+    // Версия формата: пригодится, когда после обновления игры формат поменяется
+    public int version = SaveManager.FormatVersion;
     public string worldName;
     public int seed = 0;
     public string lastPlayed;
@@ -32,6 +34,8 @@ public class SaveData
     public int townHallLevel = 1;
     public bool startSettlersSpawned;
     public List<SettlerState> settlers = new();
+
+    public ColonyData colony = new();
 }
 
 [Serializable] public class ResourceEntry { public ResourceType type; public int amount; }

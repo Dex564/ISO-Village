@@ -22,6 +22,8 @@ public static class WorkSkillNames
             case WorkSkill.Woodcutting: return "Лесорубство";
             case WorkSkill.Farming: return "Земледелие";
             case WorkSkill.Crafting: return "Ремесло";
+            case WorkSkill.Foraging: return "Собирательство";
+            case WorkSkill.Cooking: return "Готовка";
             default: return skill.ToString();
         }
     }

@@ -15,17 +15,20 @@ public class CameraZoom : MonoBehaviour
     [Tooltip("Zoom smooth")]
     public float smoothTime = 0.05f;
     private Camera cam;
-    private float targetSize = 2f;
+    [Tooltip("Zoom when the world opens")]
+    public float startSize = 7f;
+    private float targetSize;
     private float velocity;
     void Start()
     {
         cam = GetComponent<Camera>();
+        targetSize = Mathf.Clamp(startSize, minSize, maxSize);
         cam.orthographicSize = targetSize;
     }
 
     void Update()
     {
-        if (!BuildingInteractionUI.IsAnyOpen)
+        if (!BuildingInteractionUI.IsAnyOpen && !GamePause.IsPaused)
         {
             float scroll = Input.GetAxis("Mouse ScrollWheel");
 
@@ -37,7 +40,9 @@ public class CameraZoom : MonoBehaviour
         }
         if (smoothTime > 0f)
         {
-            cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, targetSize, ref velocity, smoothTime);
+            // unscaledDeltaTime: на паузе deltaTime = 0, и SmoothDamp с ним может выдать NaN
+            cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, targetSize, ref velocity, smoothTime,
+                Mathf.Infinity, Time.unscaledDeltaTime);
         }
         else
         {

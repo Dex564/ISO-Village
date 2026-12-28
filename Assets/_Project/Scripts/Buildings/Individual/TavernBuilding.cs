@@ -77,7 +77,7 @@ public class TavernBuilding : BuildingInteractable
         if (settler == null) return false;
 
         if (option.randomNames != null && option.randomNames.Length > 0)
-            settler.name = option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)];
+            settler.SetDisplayName(option.randomNames[UnityEngine.Random.Range(0, option.randomNames.Length)]);
 
         return true;
     }

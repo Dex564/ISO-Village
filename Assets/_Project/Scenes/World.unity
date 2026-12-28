@@ -536,7 +536,7 @@ MonoBehaviour:
   treeChance: 0.15
   size: 500
   useRandomSeed: 1
-  startRadius: 8
+  startRadius: 4
 --- !u!114 &262334749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2889,6 +2889,7 @@ MonoBehaviour:
   settlerPrefabs:
   - {fileID: 6763883250832565338, guid: 7336e5451cc47ce4b89778cf96cda76d, type: 3}
   - {fileID: 5806986258715344082, guid: c2db98eb283ec144f93408b60faad867, type: 3}
+  autoSaveSeconds: 120
 --- !u!1 &1883170505
 GameObject:
   m_ObjectHideFlags: 0
@@ -3044,6 +3045,7 @@ MonoBehaviour:
   minSize: 2
   maxSize: 15
   smoothTime: 0.05
+  startSize: 7
 --- !u!114 &1883170512
 MonoBehaviour:
   m_ObjectHideFlags: 0

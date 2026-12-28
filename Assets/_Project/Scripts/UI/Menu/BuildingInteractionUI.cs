@@ -40,6 +40,7 @@ public class BuildingInteractionUI : MonoBehaviour
     private RectTransform buttonsContainer;
     private VerticalLayoutGroup buttonsLayout;
     private BuildingInteractable selectedBuilding;
+    private bool confirmDemolish;
 
     private readonly struct ActionEntry
     {
@@ -69,6 +70,8 @@ public class BuildingInteractionUI : MonoBehaviour
 
     private void Update()
     {
+        if (GamePause.IsPaused) return;
+
         if (Input.GetKeyDown(KeyCode.Escape) && panelRoot.activeSelf)
         {
             Close();
@@ -113,6 +116,7 @@ public class BuildingInteractionUI : MonoBehaviour
     public void Open(BuildingInteractable building)
     {
         selectedBuilding = building;
+        confirmDemolish = false;
         panelRoot.SetActive(true);
         RebuildActions(resetScroll: true);
     }
@@ -196,6 +200,20 @@ public class BuildingInteractionUI : MonoBehaviour
                 }));
             }
         }
+
+        // Снос — в два клика, чтобы не снести случайно
+        actions.Add(new ActionEntry(confirmDemolish ? "Точно снести?" : "Снести (вернётся половина)", () =>
+        {
+            if (!confirmDemolish)
+            {
+                confirmDemolish = true;
+                RebuildActions();
+                return;
+            }
+
+            FindAnyObjectByType<BuildingSpawner>().Demolish(selectedBuilding);
+            Close();
+        }));
 
         if (actions.Count == 0)
         {

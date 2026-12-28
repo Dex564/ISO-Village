@@ -39,6 +39,29 @@ public class BuildingSpawner : MonoBehaviour
         SaveManager.Save();
     }
 
+    /// <summary>Сносит здание и возвращает половину стоимости.</summary>
+    public void Demolish(BuildingInteractable building)
+    {
+        if (building == null) return;
+
+        List<PlacedBuildingData> placed = SaveManager.Current.buildings;
+        int index = placed.FindIndex(b => b.originX == building.Origin.x && b.originY == building.Origin.y);
+        if (index < 0) return;
+
+        if (_byName.TryGetValue(placed[index].buildingName, out BuildingData data))
+        {
+            ResourceService.Add(ResourceType.Coins, data.coins / 2);
+            ResourceService.Add(ResourceType.Wood, data.wood / 2);
+            ResourceService.Add(ResourceType.Stone, data.stone / 2);
+        }
+
+        building.UnassignWorker();
+        WorldMap.Instance.Free(building.Origin, building.Footprint, building.gameObject);
+        placed.RemoveAt(index);
+        Destroy(building.gameObject);
+        SaveManager.Save();
+    }
+
     public void RebuildAll(WorldMap map)
     {
         if (map == null)

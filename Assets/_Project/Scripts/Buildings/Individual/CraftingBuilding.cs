@@ -18,6 +18,8 @@ public class CraftingBuilding : BuildingInteractable
     private float craftTimer;
     private bool isCrafting;
 
+    public ResourceType Consumes => inputResource;
+
     public override void TickWork(Settler worker, float deltaTime)
     {
         if (!isCrafting)
@@ -41,7 +43,7 @@ public class CraftingBuilding : BuildingInteractable
         }
 
         float speed = SkillProgression.SpeedMultiplier(worker.Skills.GetLevel(requiredSkill));
-        craftTimer += deltaTime * speed;
+        craftTimer += deltaTime * speed * ColonyLife.WorkMultiplier * Bonus.Multiplier;
 
         if (craftTimer >= craftSeconds)
         {
@@ -57,13 +59,13 @@ public class CraftingBuilding : BuildingInteractable
         if (!isCrafting)
         {
             string needed = secondInputAmount > 0
-                ? $"{inputAmount} {inputResource} и {secondInputAmount} {secondInputResource}"
-                : $"{inputAmount} {inputResource}";
+                ? $"{inputResource.DisplayName()} ×{inputAmount}, {secondInputResource.DisplayName()} ×{secondInputAmount}"
+                : $"{inputResource.DisplayName()} ×{inputAmount}";
 
             return $"{base.GetStatusText()}\nОжидает сырьё: {needed}";
         }
 
         float pct = Mathf.Clamp01(craftTimer / craftSeconds) * 100f;
-        return $"{base.GetStatusText()}\nГотовит {outputResource}: {pct:0}%";
+        return $"{base.GetStatusText()}\nПроизводит «{outputResource.DisplayName()}»: {pct:0}%";
     }
 }

@@ -14,6 +14,7 @@ public class SettlerController : MonoBehaviour
 
     private void Update()
     {
+        if (GamePause.IsPaused) return;
         if (!Input.GetMouseButtonDown(orderMouseButton)) return;
 
         Settler settler = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
