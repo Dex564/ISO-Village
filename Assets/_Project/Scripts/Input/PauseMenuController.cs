@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -16,12 +16,16 @@ public class PauseMenuController : MonoBehaviour
 
     private PlacementSystem placement;
     private AreaSelector areaSelector;
+    private SettlerInfoPanel settlerPanel;
+
+    private bool IsMenuOpen => pauseMenuPanel.activeSelf;
 
     private void Awake()
     {
-        GamePause.Set(false);
+        GamePause.Reset();
         placement = FindAnyObjectByType<PlacementSystem>();
         areaSelector = FindAnyObjectByType<AreaSelector>();
+        settlerPanel = FindAnyObjectByType<SettlerInfoPanel>();
 
         PixelUiStyle.ApplyButton(resumeButton.GetComponent<Image>(), resumeButton, buttonTint);
         PixelUiStyle.ApplyButton(mainMenuButton.GetComponent<Image>(), mainMenuButton, buttonTint);
@@ -33,8 +37,12 @@ public class PauseMenuController : MonoBehaviour
         if (ControlsHelp.IsOpen || ColonyHud.IsModalOpen) return;
         if (!Input.GetKeyDown(KeyCode.Escape)) return;
 
-        if (GamePause.IsPaused) ResumeGame();
-        else if (!IsEscapeTaken()) PauseGame();
+        // Ориентируемся на само меню, а не на паузу: пауза могла быть поставлена Пробелом
+        if (!IsMenuOpen && IsEscapeTaken()) return;
+        if (!UiGate.TryTakeEscape()) return;
+
+        if (IsMenuOpen) ResumeGame();
+        else PauseGame();
     }
 
     // Esc сначала закрывает то, что открыто поверх игры
@@ -42,31 +50,32 @@ public class PauseMenuController : MonoBehaviour
     {
         return (placement != null && placement.IsPlacing)
             || (areaSelector != null && areaSelector.IsModeActive)
-            || BuildingInteractionUI.IsAnyOpen;
+            || BuildingInteractionUI.IsAnyOpen
+            || (settlerPanel != null && settlerPanel.IsRosterOpen)
+            || (SelectionManager.Instance != null && SelectionManager.Instance.Selected != null);
     }
 
     public void PauseGame()
     {
         pauseMenuPanel.SetActive(true);
-        GamePause.Set(true);
+        GamePause.Lock(this);
     }
 
     public void ResumeGame()
     {
         pauseMenuPanel.SetActive(false);
-        GamePause.Set(false);
+        GamePause.Unlock(this);
     }
 
     public void GoToMainMenu()
     {
         SaveManager.Save();
-        GamePause.Set(false);
+        GamePause.Reset();
         SceneManager.LoadScene(mainMenuSceneName);
     }
 
     private void OnDestroy()
     {
-        GamePause.SetSpeed(1);
-        GamePause.Set(false);
+        GamePause.Reset();
     }
 }

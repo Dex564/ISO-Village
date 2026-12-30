@@ -7,7 +7,7 @@ public static class SaveManager
 {
     private const string SaveFolder = "Saves";
     private const string IndexFile  = "worlds_index.json";
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
 
     public static SaveData Current { get; private set; } = new SaveData();
     public static string CurrentWorldId { get; private set; } = null;
@@ -125,6 +125,7 @@ public static class SaveManager
             return false;
         }
 
+        Migrate(data);
         Current = data;
         CurrentWorldId = id;
 
@@ -141,7 +142,32 @@ public static class SaveManager
         return true;
     }
 
-    public static void Save()
+    // Приводит старое сохранение к текущему формату. Повторный вызов ничего не меняет.
+    private static void Migrate(SaveData data)
+    {
+        data.resources ??= new();
+        data.resourceNodes ??= new();
+        data.buildings ??= new();
+        data.settlers ??= new();
+        data.colony ??= new();
+        data.colony.marked ??= new();
+
+        foreach (PlacedBuildingData building in data.buildings)
+            if (building.tier < 1) building.tier = 1;
+
+        foreach (SettlerState settler in data.settlers)
+        {
+            settler.skills ??= new();
+            settler.orders ??= new();
+        }
+
+        data.version = FormatVersion;
+    }
+
+    public static void Save() => Save(true);
+
+    /// <param name="announce">false — не писать «Мир сохранён» в журнал (частые фоновые сохранения).</param>
+    public static void Save(bool announce)
     {
         if (string.IsNullOrEmpty(CurrentWorldId)) return;
         try
@@ -149,7 +175,7 @@ public static class SaveManager
             OnBeforeSave?.Invoke();
             Directory.CreateDirectory(SavesDir);
             WriteAtomic(WorldPath(CurrentWorldId), JsonUtility.ToJson(Current, true));
-            ScreenLog.Info("Мир сохранён.");
+            if (announce) ScreenLog.Info("Мир сохранён.");
         }
         catch (Exception e) { ScreenLog.Error($"Ошибка сохранения мира: {e}"); }
     }
@@ -159,7 +185,13 @@ public static class SaveManager
     private static void WriteAtomic(string path, string json)
     {
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, json);
+        using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        using (var writer = new StreamWriter(stream))
+        {
+            writer.Write(json);
+            writer.Flush();
+            stream.Flush(true);     // данные должны быть на диске до подмены файла
+        }
         if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
         else File.Move(tmp, path);
     }

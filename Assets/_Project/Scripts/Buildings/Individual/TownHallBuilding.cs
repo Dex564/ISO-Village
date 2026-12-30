@@ -26,12 +26,9 @@ public class TownHallBuilding : BuildingInteractable
         var prog = SettlementProgression.Instance;
         if (prog == null) return "Центр поселения";
 
-        var cost = prog.GetNextUpgradeCost();
-        if (cost == null)
-            return $"Уровень поселения: {prog.TownHallLevel} (МАКС.)\nНаселение: {Settler.All.Count}/{prog.PopulationCap}";
-
-        return $"Уровень поселения: {prog.TownHallLevel} / {prog.MaxLevel}\n" +
+        string max = prog.GetNextUpgradeCost() == null ? " (МАКС.)" : $" из {prog.MaxLevel}";
+        return $"«{prog.LevelTitle(prog.TownHallLevel)}», уровень {prog.TownHallLevel}{max}\n" +
                $"Население: {Settler.All.Count}/{prog.PopulationCap}\n" +
-               $"Улучшение: {cost.coins} монет, {cost.wood} дерева, {cost.stone} камня";
+               $"Перки: {prog.DescribePerks(prog.TownHallLevel)}";
     }
 }

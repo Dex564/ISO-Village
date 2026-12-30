@@ -1,50 +1,54 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using UnityEngine.Events;
+using UnityEngine.UI;
 
+// Клики по миру обрабатывает SelectionManager, здесь только само окно
+[DefaultExecutionOrder(-60)]
 public class BuildingInteractionUI : MonoBehaviour
 {
     private enum AvailabilityFilter { All, Free, Busy }
     private enum SkillFilterMode { BuildingSkill, AllSkills, SpecificSkill }
 
+    /// <summary>Кнопка действия: подпись и доступность обновляются на месте, без пересоздания.</summary>
+    private sealed class ActionView
+    {
+        public Button button;
+        public Text label;
+        public Func<(string text, bool enabled)> state;
+    }
+
     private static BuildingInteractionUI instance;
+    public static BuildingInteractionUI Instance => instance;
 
     public bool IsOpen => panelRoot != null && panelRoot.activeSelf;
     public static bool IsAnyOpen => instance != null && instance.IsOpen;
 
     [Header("Ссылки")]
-    [SerializeField] private Camera mainCamera;
-    [SerializeField] private PlacementSystem placement;
-    [SerializeField] private AreaSelector areaSelector;
     [SerializeField] private Font font;
 
     [Header("Размеры интерфейса")]
     [SerializeField] private float panelWidth = 640f;
-    [SerializeField] private float maxPanelHeight = 780f;
-    [SerializeField] private float minPanelHeight = 220f;
+    [SerializeField] private float maxPanelHeight = 960f;
     [SerializeField] private float actionButtonHeight = 40f;
     [SerializeField] private float workerRowHeight = 62f;
-    [SerializeField] private float footerHeight = 44f;
+    [SerializeField] private float footerHeight = 48f;
 
-    private const float TitleHeight = 38f;
+    private const float RefreshInterval = 0.25f;
 
     private GameObject panelRoot;
     private RectTransform panelRect;
-    private VerticalLayoutGroup rootLayout;
     private Text titleText;
     private Text statusText;
-    private LayoutElement statusLayout;
-
-    private GameObject actionsSection;
+    private GameObject statsBox;
+    private Text statsText;
     private RectTransform actionsContainer;
 
     private GameObject workersSection;
-    private LayoutElement workersSectionLayout;
     private RectTransform workersContainer;
     private ScrollRect workersScroll;
+    private LayoutElement workersScrollLayout;
     private Text workersCountText;
 
     private readonly List<Button> availabilityButtons = new();
@@ -56,25 +60,26 @@ public class BuildingInteractionUI : MonoBehaviour
     private Image specificSkillImg;
     private Text specificSkillLabel;
 
-    private GameObject footerSection;
     private Button demolishBtn;
     private Text demolishLabel;
 
+    private readonly List<ActionView> actions = new();
+    private readonly List<Settler> filteredWorkers = new();
+
     private BuildingInteractable selectedBuilding;
-    private BuildingSpawner cachedSpawner;
+    private BuildingSpawner spawner;
     private bool confirmDemolish;
+    private int shownSignature;
+    private float nextRefresh;
 
     private AvailabilityFilter availabilityFilter = AvailabilityFilter.All;
     private SkillFilterMode skillFilterMode = SkillFilterMode.BuildingSkill;
     private WorkSkill specificSkill = WorkSkill.Mining;
 
-    private readonly List<Settler> filteredWorkers = new();
-
     private void Awake()
     {
         instance = this;
-        if (mainCamera == null) mainCamera = Camera.main;
-        cachedSpawner = FindAnyObjectByType<BuildingSpawner>();
+        spawner = FindAnyObjectByType<BuildingSpawner>();
         BuildUi();
     }
 
@@ -85,55 +90,38 @@ public class BuildingInteractionUI : MonoBehaviour
 
     private void Update()
     {
-        if (GamePause.IsPaused) return;
+        if (!panelRoot.activeSelf) return;
 
-        if (Input.GetKeyDown(KeyCode.Escape) && panelRoot.activeSelf)
+        if (selectedBuilding == null || ColonyHud.IsModalOpen)
+        {
+            Close();
+            return;
+        }
+        if (UiGate.Blocked) return;
+
+        if (Input.GetKeyDown(KeyCode.Escape) && UiGate.TryTakeEscape())
         {
             Close();
             return;
         }
 
-        if (Input.GetMouseButtonDown(0))
-        {
-            if (placement != null && placement.IsPlacing) return;
-            if (areaSelector != null && areaSelector.IsModeActive) return;
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+        if (Time.unscaledTime < nextRefresh) return;
+        nextRefresh = Time.unscaledTime + RefreshInterval;
 
-            WorldMap map = WorldMap.Instance;
-            if (map == null || map.Size == 0) return;
-
-            Vector2Int cellPos = map.WorldToCell(mainCamera.ScreenToWorldPoint(Input.mousePosition));
-            Cell cell = map.GetCell(cellPos);
-
-            if (cell != null && cell.Occupant != null)
-            {
-                var building = cell.Occupant.GetComponent<BuildingInteractable>();
-                if (building != null)
-                {
-                    Open(building);
-                    return;
-                }
-            }
-        }
-
-        if (panelRoot.activeSelf)
-        {
-            if (selectedBuilding == null)
-            {
-                Close();
-                return;
-            }
-            statusText.text = selectedBuilding.GetStatusText();
-        }
+        // Список пересоздаём только когда изменился состав, иначе клик может пропасть
+        if (Signature() != shownSignature) RebuildAll();
+        else RefreshTexts();
     }
 
     public void Open(BuildingInteractable building)
     {
+        if (building == null) return;
+
         selectedBuilding = building;
         confirmDemolish = false;
         availabilityFilter = AvailabilityFilter.All;
         skillFilterMode = SkillFilterMode.BuildingSkill;
-        specificSkill = building != null ? building.RequiredSkill : WorkSkill.Mining;
+        specificSkill = building.RequiredSkill;
 
         panelRoot.SetActive(true);
         RebuildAll(resetScroll: true);
@@ -145,152 +133,215 @@ public class BuildingInteractionUI : MonoBehaviour
         panelRoot.SetActive(false);
     }
 
+    private int Signature()
+    {
+        unchecked
+        {
+            SettlementProgression prog = SettlementProgression.Instance;
+            int hash = selectedBuilding.Tier;
+            hash = hash * 31 + (prog != null ? prog.TownHallLevel : 0);
+            hash = hash * 31 + (selectedBuilding.AssignedWorker != null ? selectedBuilding.AssignedWorker.GetHashCode() : 0);
+            foreach (Settler s in Settler.All)
+            {
+                hash = hash * 31 + s.GetHashCode();
+                hash = hash * 31 + (s.HasAssignedWorkplace ? s.AssignedWorkplace.GetHashCode() : 0);
+            }
+            return hash;
+        }
+    }
+
     private void RebuildAll(bool resetScroll = false)
     {
         if (selectedBuilding == null) return;
 
-        titleText.text = selectedBuilding.BuildingTitle;
-        string status = selectedBuilding.GetStatusText();
-        statusText.text = status;
+        float scroll = workersScroll.verticalNormalizedPosition;
+        shownSignature = Signature();
+        nextRefresh = Time.unscaledTime + RefreshInterval;
 
-        float statusHeight = CalculateStatusHeight(status);
-        statusLayout.minHeight = statusHeight;
-        statusLayout.preferredHeight = statusHeight;
+        titleText.text = selectedBuilding.Upgradable
+            ? $"{selectedBuilding.BuildingTitle}  <color=#FFD27D>ур. {selectedBuilding.Tier}</color>"
+            : selectedBuilding.BuildingTitle;
 
-        int actionCount = RebuildActions();
+        RebuildActions();
+
         bool hasWorkers = selectedBuilding.CanAssignWorker;
+        workersSection.SetActive(hasWorkers);
+        if (hasWorkers)
+        {
+            RefreshWorkerFilters();
+            RebuildWorkersList();
+        }
 
-        RebuildWorkerFilters(hasWorkers);
-        int workerCount = hasWorkers ? RebuildWorkersList(resetScroll) : 0;
-        RefreshDemolishButton();
-
-        RecalculatePanelSize(statusHeight, actionCount, hasWorkers, workerCount);
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
-        if (resetScroll && workersScroll != null)
-            workersScroll.verticalNormalizedPosition = 1f;
+        RefreshTexts();
+        FitHeight();
+        workersScroll.verticalNormalizedPosition = resetScroll ? 1f : scroll;
     }
 
-    private void RecalculatePanelSize(float statusHeight, int actionCount, bool hasWorkers, int workerCount)
+    private void RefreshTexts()
     {
-        int visibleSections = 2; // title + status
-        float sectionsHeight = TitleHeight + statusHeight;
+        statusText.text = selectedBuilding.GetStatusText();
 
-        if (actionCount > 0)
+        string stats = selectedBuilding.GetStatsText();
+        statsBox.SetActive(stats.Length > 0);
+        statsText.text = stats;
+
+        foreach (ActionView action in actions)
         {
-            visibleSections++;
-            float actionsH = actionCount * actionButtonHeight + Mathf.Max(0, actionCount - 1) * 6f;
-            sectionsHeight += actionsH;
+            var (text, enabled) = action.state();
+            action.label.text = text;
+            action.button.interactable = enabled;
         }
 
-        // Footer
-        visibleSections++;
-        sectionsHeight += footerHeight;
-
-        float chromeAndSpacing = rootLayout.padding.vertical + rootLayout.spacing * (visibleSections - 1);
-
-        if (!hasWorkers)
-        {
-            workersSectionLayout.flexibleHeight = 0f;
-            workersSectionLayout.minHeight = 0f;
-            workersSectionLayout.preferredHeight = 0f;
-
-            float total = Mathf.Clamp(sectionsHeight + chromeAndSpacing, minPanelHeight, maxPanelHeight);
-            panelRect.sizeDelta = new Vector2(panelWidth, total);
-            return;
-        }
-
-        visibleSections++;
-        chromeAndSpacing = rootLayout.padding.vertical + rootLayout.spacing * (visibleSections - 1);
-
-        float filterChrome = 10f * 2 + 36f * 2 + 8f * 2 + 12f; // padding + 2 rows + spacing + scroll margin
-        float desiredRowsHeight = Mathf.Max(1, workerCount) * workerRowHeight + Mathf.Max(0, workerCount - 1) * 6f;
-        float desiredWorkersHeight = filterChrome + Mathf.Clamp(desiredRowsHeight, 120f, 380f);
-
-        float desiredTotal = sectionsHeight + chromeAndSpacing + desiredWorkersHeight;
-        float clampedTotal = Mathf.Clamp(desiredTotal, minPanelHeight, maxPanelHeight);
-
-        float availableWorkersHeight = Mathf.Max(220f, clampedTotal - sectionsHeight - chromeAndSpacing);
-        workersSectionLayout.flexibleHeight = 1f;
-        workersSectionLayout.minHeight = 220f;
-        workersSectionLayout.preferredHeight = availableWorkersHeight;
-
-        panelRect.sizeDelta = new Vector2(panelWidth, clampedTotal);
+        RefreshDemolishButton();
     }
 
-    private int RebuildActions()
+    // Список работников получает всё место, что осталось от остальных разделов
+    private void FitHeight()
+    {
+        int rows = Mathf.Max(1, filteredWorkers.Count);
+        workersScrollLayout.preferredHeight = Mathf.Min(4, rows) * (workerRowHeight + 6f) + 4f;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+
+        float excess = panelRect.rect.height - maxPanelHeight;
+        if (excess <= 0f || !workersSection.activeSelf) return;
+
+        workersScrollLayout.preferredHeight = Mathf.Max(workerRowHeight + 10f, workersScrollLayout.preferredHeight - excess);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(panelRect);
+    }
+
+    // ---------- Действия ----------
+
+    private void RebuildActions()
     {
         ClearChildren(actionsContainer);
-        int count = 0;
+        actions.Clear();
 
-        if (selectedBuilding is TownHallBuilding)
-        {
-            var prog = SettlementProgression.Instance;
-            var cost = prog != null ? prog.GetNextUpgradeCost() : null;
-            if (cost != null)
-            {
-                CreateSimpleButton(actionsContainer, "Улучшить поселение", actionButtonHeight, 17,
-                    new Color(0.28f, 0.56f, 0.36f, 1f), true, () =>
-                    {
-                        if (prog.TryUpgradeTownHall()) RebuildAll();
-                    });
-                count++;
-            }
-        }
+        if (selectedBuilding is TownHallBuilding) AddTownHallUpgrade();
+        else if (selectedBuilding.Upgradable) AddBuildingUpgrade();
 
         if (selectedBuilding is TavernBuilding tavern && tavern.HireOptions != null)
         {
-            for (int i = 0; i < tavern.HireOptions.Length; i++)
-            {
-                int idx = i;
-                HireOption option = tavern.HireOptions[idx];
-                bool canHire = tavern.CanHire(idx, out string reason);
-
-                string title = string.IsNullOrWhiteSpace(option.title) ? "Поселенец" : option.title.Trim();
-                string label = canHire ? title : $"{title} ({reason})";
-
-                CreateSimpleButton(actionsContainer, label, actionButtonHeight, 16,
-                    new Color(0.32f, 0.48f, 0.65f, 1f), canHire, () =>
-                    {
-                        if (tavern.TryHireSettler(idx)) RebuildAll();
-                    });
-                count++;
-            }
+            for (int i = 0; i < tavern.HireOptions.Length; i++) AddHire(tavern, i);
         }
 
-        if (selectedBuilding.CanAssignWorker && selectedBuilding.AssignedWorker != null)
+        Settler worker = selectedBuilding.CanAssignWorker ? selectedBuilding.AssignedWorker : null;
+        if (worker != null)
         {
-            CreateSimpleButton(actionsContainer, $"Снять рабочего: {selectedBuilding.AssignedWorker.DisplayName}",
-                actionButtonHeight, 16, new Color(0.62f, 0.38f, 0.24f, 1f), true, () =>
+            AddAction(actionButtonHeight, new Color(0.62f, 0.38f, 0.24f, 1f),
+                () => ($"Снять рабочего: {worker.DisplayName}", true),
+                () =>
                 {
                     selectedBuilding.UnassignWorker();
                     RebuildAll();
                 });
-            count++;
         }
 
-        actionsSection.SetActive(count > 0);
-        return count;
+        actionsContainer.gameObject.SetActive(actions.Count > 0);
     }
 
-    private void RebuildWorkerFilters(bool show)
+    private void AddTownHallUpgrade()
     {
-        workersSection.SetActive(show);
-        if (!show) return;
+        SettlementProgression prog = SettlementProgression.Instance;
+        var cost = prog != null ? prog.GetNextUpgradeCost() : null;
+        if (cost == null) return;
 
+        int next = prog.TownHallLevel + 1;
+        string unlocks = SettlementProgression.DescribeUnlocks(next, spawner != null ? spawner.availableBuildings : null);
+        string perks = prog.DescribePerks(next) + (unlocks.Length > 0 ? $"\nОткроет: {unlocks}" : "");
+
+        AddAction(96f, new Color(0.28f, 0.56f, 0.36f, 1f),
+            () =>
+            {
+                bool enough = CanAfford(cost.coins, cost.wood, cost.stone);
+                return ($"Улучшить до «{prog.LevelTitle(next)}»: {Price(cost.coins, cost.wood, cost.stone)}\n{perks}", enough);
+            },
+            () =>
+            {
+                if (!prog.TryUpgradeTownHall()) return;
+                ScreenLog.Warn($"Теперь это «{prog.LevelTitle(prog.TownHallLevel)}»! {perks.Replace("\nОткроет", ". Открыто")}");
+                SaveManager.Save(false);
+                RebuildAll();
+            });
+    }
+
+    private void AddBuildingUpgrade()
+    {
+        if (spawner == null || !spawner.TryGetUpgradeCost(selectedBuilding, out int coins, out int wood, out int stone)) return;
+
+        SettlementProgression prog = SettlementProgression.Instance;
+        int next = selectedBuilding.Tier + 1;
+        string gain = selectedBuilding is ResidentialBuilding ? "+1 место" : "+25% скорости";
+
+        AddAction(58f, new Color(0.28f, 0.56f, 0.36f, 1f),
+            () =>
+            {
+                string head = $"Улучшить до ур. {next} ({gain})";
+                if (prog != null && next > prog.MaxBuildingTier)
+                    return ($"{head}\nнужна Ратуша уровня {RequiredHallLevel(prog, next)}", false);
+                return ($"{head}\n{Price(coins, wood, stone)}", CanAfford(coins, wood, stone));
+            },
+            () =>
+            {
+                if (!spawner.TryUpgrade(selectedBuilding, out string reason)) ScreenLog.Info(reason);
+                RebuildAll();
+            });
+    }
+
+    private void AddHire(TavernBuilding tavern, int index)
+    {
+        HireOption option = tavern.HireOptions[index];
+        string title = string.IsNullOrWhiteSpace(option.title) ? "Поселенец" : option.title.Trim();
+
+        AddAction(58f, new Color(0.32f, 0.48f, 0.65f, 1f),
+            () =>
+            {
+                bool can = tavern.CanHire(index, out string reason);
+                string second = can ? $"{option.coinsCost} монет, {option.foodCost} еды" : reason;
+                return ($"Нанять: {title}\n{second}", can);
+            },
+            () =>
+            {
+                if (tavern.TryHireSettler(index)) RebuildAll();
+            });
+    }
+
+    private static int RequiredHallLevel(SettlementProgression prog, int tier)
+    {
+        for (int level = 1; level <= prog.MaxLevel; level++)
+            if (prog.PerksFor(level).maxBuildingTier >= tier) return level;
+        return prog.MaxLevel;
+    }
+
+    private static bool CanAfford(int coins, int wood, int stone) =>
+        ResourceService.Get(ResourceType.Coins) >= coins &&
+        ResourceService.Get(ResourceType.Wood) >= wood &&
+        ResourceService.Get(ResourceType.Stone) >= stone;
+
+    private static string Price(int coins, int wood, int stone) => $"монеты {coins}, дерево {wood}, камень {stone}";
+
+    private void AddAction(float height, Color color, Func<(string, bool)> state, UnityAction onClick)
+    {
+        Button button = CreateButton(actionsContainer, "", height, 16, color, onClick);
+        actions.Add(new ActionView { button = button, label = button.GetComponentInChildren<Text>(), state = state });
+    }
+
+    // ---------- Работники ----------
+
+    private WorkSkill ActiveSkill =>
+        skillFilterMode == SkillFilterMode.SpecificSkill ? specificSkill : selectedBuilding.RequiredSkill;
+
+    private void RefreshWorkerFilters()
+    {
         Color activeColor = new Color(0.82f, 0.62f, 0.22f, 1f);
         Color idleColor = new Color(0.28f, 0.34f, 0.44f, 1f);
 
         for (int i = 0; i < availabilityButtons.Count; i++)
         {
-            var mode = (AvailabilityFilter)i;
-            bool isSelected = availabilityFilter == mode;
+            bool isSelected = availabilityFilter == (AvailabilityFilter)i;
             PixelUiStyle.ApplyButton(availabilityImages[i], availabilityButtons[i], isSelected ? activeColor : idleColor);
         }
 
-        WorkSkill activeSkill = GetActiveSkillFilter();
-        string skillName = activeSkill.DisplayName();
-
+        string skillName = ActiveSkill.DisplayName();
         skillModeLabel.text = skillFilterMode switch
         {
             SkillFilterMode.BuildingSkill => $"Навык: здания ({skillName})",
@@ -305,80 +356,54 @@ public class BuildingInteractionUI : MonoBehaviour
         PixelUiStyle.ApplyButton(specificSkillImg, specificSkillBtn, idleColor);
     }
 
-    private WorkSkill GetActiveSkillFilter()
-    {
-        return skillFilterMode == SkillFilterMode.SpecificSkill
-            ? specificSkill
-            : selectedBuilding.RequiredSkill;
-    }
-
-    private int RebuildWorkersList(bool resetScroll = false)
+    private void RebuildWorkersList()
     {
         ClearChildren(workersContainer);
         filteredWorkers.Clear();
 
-        WorkSkill targetSkill = GetActiveSkillFilter();
-
-        for (int i = 0; i < Settler.All.Count; i++)
+        WorkSkill skill = ActiveSkill;
+        foreach (Settler s in Settler.All)
         {
-            Settler s = Settler.All[i];
             if (s == null || s == selectedBuilding.AssignedWorker) continue;
 
-            bool isBusy = s.HasAssignedWorkplace;
-            if (availabilityFilter == AvailabilityFilter.Free && isBusy) continue;
-            if (availabilityFilter == AvailabilityFilter.Busy && !isBusy) continue;
-
-            if (skillFilterMode != SkillFilterMode.AllSkills)
-            {
-                if (s.GetMaxLevel(targetSkill) <= 0) continue;
-            }
+            bool busy = s.HasAssignedWorkplace;
+            if (availabilityFilter == AvailabilityFilter.Free && busy) continue;
+            if (availabilityFilter == AvailabilityFilter.Busy && !busy) continue;
+            if (skillFilterMode != SkillFilterMode.AllSkills && s.GetMaxLevel(skill) <= 0) continue;
 
             filteredWorkers.Add(s);
         }
 
+        // Выбранный житель — первым, дальше по уровню навыка и занятости
+        Settler selected = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
         filteredWorkers.Sort((a, b) =>
         {
-            int lvlA = a.Skills.GetLevel(targetSkill);
-            int lvlB = b.Skills.GetLevel(targetSkill);
-            int cmp = lvlB.CompareTo(lvlA);
+            int cmp = (b == selected).CompareTo(a == selected);
             if (cmp != 0) return cmp;
-
-            int freeCmp = a.HasAssignedWorkplace.CompareTo(b.HasAssignedWorkplace);
-            if (freeCmp != 0) return freeCmp;
-
-            return string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCulture);
+            cmp = b.Skills.GetLevel(skill).CompareTo(a.Skills.GetLevel(skill));
+            if (cmp != 0) return cmp;
+            cmp = a.HasAssignedWorkplace.CompareTo(b.HasAssignedWorkplace);
+            return cmp != 0 ? cmp : string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCulture);
         });
 
         workersCountText.text = $"{filteredWorkers.Count} / {Settler.All.Count}";
 
-        Font f = GetFont();
-        for (int i = 0; i < filteredWorkers.Count; i++)
-            CreateWorkerRow(workersContainer, f, filteredWorkers[i], targetSkill);
+        foreach (Settler s in filteredWorkers) CreateWorkerRow(s, skill);
 
         if (filteredWorkers.Count == 0)
         {
-            var empty = CreateText(workersContainer, f, 16, FontStyle.Italic, 40f, TextAnchor.MiddleCenter);
+            Text empty = CreateText(workersContainer, 16, FontStyle.Italic, TextAnchor.MiddleCenter);
+            empty.gameObject.AddComponent<LayoutElement>().preferredHeight = workerRowHeight;
             empty.color = new Color(0.75f, 0.75f, 0.8f, 1f);
             empty.text = "Нет подходящих поселенцев.";
         }
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate(workersContainer);
-        if (resetScroll && workersScroll != null)
-            workersScroll.verticalNormalizedPosition = 1f;
-
-        return filteredWorkers.Count;
     }
 
-    private void CreateWorkerRow(Transform parent, Font f, Settler settler, WorkSkill skill)
+    private void CreateWorkerRow(Settler settler, WorkSkill skill)
     {
         var row = new GameObject("WorkerRow", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-        row.transform.SetParent(parent, false);
-
-        var le = row.GetComponent<LayoutElement>();
-        le.minHeight = workerRowHeight;
-        le.preferredHeight = workerRowHeight;
-        le.flexibleHeight = 0f;
-
+        row.transform.SetParent(workersContainer, false);
+        SetHeight(row.GetComponent<LayoutElement>(), workerRowHeight);
         PixelUiStyle.ApplyInset(row.GetComponent<Image>());
 
         var hl = row.GetComponent<HorizontalLayoutGroup>();
@@ -390,212 +415,155 @@ public class BuildingInteractionUI : MonoBehaviour
         hl.childForceExpandWidth = false;
         hl.childForceExpandHeight = true;
 
-        var infoGo = new GameObject("Info", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
-        infoGo.transform.SetParent(row.transform, false);
-        var infoLe = infoGo.GetComponent<LayoutElement>();
-        infoLe.minWidth = 0f;
+        Text info = CreateText(row.transform, 14, FontStyle.Normal, TextAnchor.MiddleLeft);
+        var infoLe = info.gameObject.AddComponent<LayoutElement>();
+        infoLe.preferredWidth = 0f;
         infoLe.flexibleWidth = 1f;
 
-        var infoText = infoGo.GetComponent<Text>();
-        infoText.font = f;
-        infoText.fontSize = 14;
-        infoText.alignment = TextAnchor.MiddleLeft;
-        infoText.color = Color.white;
-        infoText.supportRichText = true;
-        infoText.raycastTarget = false;
-        infoText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        infoText.verticalOverflow = VerticalWrapMode.Truncate;
-        infoText.resizeTextForBestFit = true;
-        infoText.resizeTextMinSize = 11;
-        infoText.resizeTextMaxSize = 14;
-
-        int lvl = settler.Skills.GetLevel(skill);
-        int maxLvl = Mathf.Max(1, settler.GetMaxLevel(skill));
+        int level = settler.Skills.GetLevel(skill);
+        int max = settler.GetMaxLevel(skill);
         string race = settler.Race != null ? settler.Race.raceName : "—";
-        string busyBadge = settler.HasAssignedWorkplace
+        bool busy = settler.HasAssignedWorkplace;
+        string badge = busy
             ? $"<color=#FFD27D>Занят: {settler.AssignedWorkplace.BuildingTitle}</color>"
             : "<color=#8CFF8C>Свободен</color>";
+        string skillLine = max > 0 ? $"{skill.DisplayName()} <b>{level}/{max}</b>" : $"{skill.DisplayName()}: не обучен";
+        info.text = $"<b>{settler.DisplayName}</b> <color=#C8C8C8>({race})</color> • {skillLine}\n{badge}";
 
-        infoText.text = $"<b>{settler.DisplayName}</b> <color=#C8C8C8>({race})</color> • {skill.DisplayName()} <b>{lvl}/{maxLvl}</b>\n{busyBadge}";
-
-        bool isBusy = settler.HasAssignedWorkplace;
-        string btnLabel = isBusy ? "Перевести" : "Назначить";
-        Color btnColor = isBusy ? new Color(0.55f, 0.46f, 0.24f, 1f) : new Color(0.26f, 0.54f, 0.36f, 1f);
-
-        Settler capture = settler;
-        var btnLe = CreateSimpleButton(row.transform, btnLabel, 42f, 14, btnColor, true, () =>
+        Color color = busy ? new Color(0.55f, 0.46f, 0.24f, 1f) : new Color(0.26f, 0.54f, 0.36f, 1f);
+        Button button = CreateButton(row.transform, busy ? "Перевести" : "Назначить", 42f, 14, color, () =>
         {
-            selectedBuilding.AssignWorker(capture);
+            selectedBuilding.AssignWorker(settler);
             RebuildAll();
-        }).GetComponent<LayoutElement>();
-        btnLe.minWidth = 120f;
-        btnLe.preferredWidth = 140f;
-        btnLe.flexibleWidth = 0f;
+        });
+        var le = button.GetComponent<LayoutElement>();
+        le.minWidth = 130f;
+        le.preferredWidth = 130f;
     }
+
+    // ---------- Снос ----------
 
     private void RefreshDemolishButton()
     {
-        demolishLabel.text = confirmDemolish ? "Точно снести?" : "Снести (50%)";
-        PixelUiStyle.ApplyButton(
-            (Image)demolishBtn.targetGraphic,
-            demolishBtn,
-            confirmDemolish ? new Color(0.82f, 0.24f, 0.24f, 1f) : new Color(0.48f, 0.26f, 0.26f, 1f)
-        );
+        if (spawner == null) return;
+        spawner.GetRefund(selectedBuilding, out int coins, out int wood, out int stone);
+
+        string head = confirmDemolish ? "Точно снести?" : "Снести";
+        demolishLabel.text = $"{head}  (вернётся {coins} / {wood} / {stone})";
+        ((Image)demolishBtn.targetGraphic).color =
+            confirmDemolish ? new Color(0.82f, 0.24f, 0.24f, 1f) : new Color(0.48f, 0.26f, 0.26f, 1f);
     }
 
-    private void CycleSkillMode()
+    private void OnDemolishClicked()
     {
-        skillFilterMode = skillFilterMode switch
+        if (!confirmDemolish)
         {
-            SkillFilterMode.BuildingSkill => SkillFilterMode.AllSkills,
-            SkillFilterMode.AllSkills => SkillFilterMode.SpecificSkill,
-            _ => SkillFilterMode.BuildingSkill
-        };
-        RebuildWorkerFilters(true);
-        int cnt = RebuildWorkersList(resetScroll: true);
-        RecalculatePanelSize(CalculateStatusHeight(statusText.text), actionsContainer.childCount, true, cnt);
+            confirmDemolish = true;
+            RefreshDemolishButton();
+            return;
+        }
+        if (spawner != null) spawner.Demolish(selectedBuilding);
+        Close();
     }
 
-    private void CycleSpecificSkill()
-    {
-        var values = (WorkSkill[])Enum.GetValues(typeof(WorkSkill));
-        int idx = Array.IndexOf(values, specificSkill);
-        specificSkill = values[(idx + 1) % values.Length];
-        RebuildWorkerFilters(true);
-        int cnt = RebuildWorkersList(resetScroll: true);
-        RecalculatePanelSize(CalculateStatusHeight(statusText.text), actionsContainer.childCount, true, cnt);
-    }
+    // ---------- Построение интерфейса ----------
 
     private void BuildUi()
     {
-        var canvasGo = new GameObject("BuildingInteractionCanvas");
+        var canvasGo = new GameObject("BuildingInteractionCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasGo.transform.SetParent(transform, false);
 
-        var canvas = canvasGo.AddComponent<Canvas>();
+        var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 60;
 
-        var scaler = canvasGo.AddComponent<CanvasScaler>();
+        var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
-        canvasGo.AddComponent<GraphicRaycaster>();
 
-        panelRoot = new GameObject("BuildingPanel", typeof(RectTransform), typeof(Image));
+        panelRoot = new GameObject("BuildingPanel", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
         panelRoot.transform.SetParent(canvasGo.transform, false);
         panelRect = (RectTransform)panelRoot.transform;
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(panelWidth, minPanelHeight);
+        panelRect.sizeDelta = new Vector2(panelWidth, 0f);
+        PixelUiStyle.ApplyPanel(panelRoot.GetComponent<Image>());
+        SetupColumn(panelRoot.GetComponent<VerticalLayoutGroup>(), new RectOffset(20, 20, 18, 18), 10f);
+        panelRoot.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        var panelImg = panelRoot.GetComponent<Image>();
-        PixelUiStyle.ApplyPanel(panelImg);
-        panelImg.raycastTarget = true;
+        titleText = CreateText(panelRoot.transform, 26, FontStyle.Bold, TextAnchor.MiddleLeft);
+        statusText = CreateText(panelRoot.transform, 18, FontStyle.Normal, TextAnchor.UpperLeft);
 
-        rootLayout = panelRoot.AddComponent<VerticalLayoutGroup>();
-        rootLayout.padding = new RectOffset(20, 20, 18, 18);
-        rootLayout.spacing = 10f;
-        rootLayout.childControlWidth = true;
-        rootLayout.childControlHeight = true;
-        rootLayout.childForceExpandWidth = true;
-        rootLayout.childForceExpandHeight = false;
+        statsBox = new GameObject("Stats", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+        statsBox.transform.SetParent(panelRoot.transform, false);
+        PixelUiStyle.ApplyInset(statsBox.GetComponent<Image>());
+        SetupColumn(statsBox.GetComponent<VerticalLayoutGroup>(), new RectOffset(10, 10, 8, 8), 0f);
+        statsText = CreateText(statsBox.transform, 16, FontStyle.Normal, TextAnchor.UpperLeft);
+        statsText.color = new Color(0.82f, 0.88f, 0.96f, 1f);
 
-        Font f = GetFont();
+        var actionsGo = new GameObject("Actions", typeof(RectTransform), typeof(VerticalLayoutGroup));
+        actionsGo.transform.SetParent(panelRoot.transform, false);
+        actionsContainer = (RectTransform)actionsGo.transform;
+        SetupColumn(actionsGo.GetComponent<VerticalLayoutGroup>(), new RectOffset(), 6f);
 
-        titleText = CreateText(panelRoot.transform, f, 26, FontStyle.Bold, TitleHeight, TextAnchor.MiddleLeft);
-        statusText = CreateText(panelRoot.transform, f, 18, FontStyle.Normal, 48f, TextAnchor.UpperLeft);
-        statusLayout = statusText.GetComponent<LayoutElement>();
+        BuildWorkersSection();
+        BuildFooter();
 
-        actionsSection = new GameObject("ActionsSection", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-        actionsSection.transform.SetParent(panelRoot.transform, false);
-        actionsContainer = (RectTransform)actionsSection.transform;
-        var al = actionsSection.GetComponent<VerticalLayoutGroup>();
-        al.spacing = 6f;
-        al.childControlWidth = true;
-        al.childControlHeight = true;
-        al.childForceExpandWidth = true;
-        al.childForceExpandHeight = false;
-        actionsSection.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        panelRoot.SetActive(false);
+    }
 
-        workersSection = new GameObject("WorkersSection", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+    private void BuildWorkersSection()
+    {
+        workersSection = new GameObject("WorkersSection", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
         workersSection.transform.SetParent(panelRoot.transform, false);
         PixelUiStyle.ApplyInset(workersSection.GetComponent<Image>());
-        workersSectionLayout = workersSection.GetComponent<LayoutElement>();
+        SetupColumn(workersSection.GetComponent<VerticalLayoutGroup>(), new RectOffset(10, 10, 10, 10), 8f);
 
-        var wl = workersSection.GetComponent<VerticalLayoutGroup>();
-        wl.padding = new RectOffset(10, 10, 10, 10);
-        wl.spacing = 8f;
-        wl.childControlWidth = true;
-        wl.childControlHeight = true;
-        wl.childForceExpandWidth = true;
-        wl.childForceExpandHeight = false;
-
-        var filterRow1 = new GameObject("FilterRow1", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-        filterRow1.transform.SetParent(workersSection.transform, false);
-        var f1Le = filterRow1.GetComponent<LayoutElement>();
-        f1Le.minHeight = 36f;
-        f1Le.preferredHeight = 36f;
-        f1Le.flexibleHeight = 0f;
-        var f1 = filterRow1.GetComponent<HorizontalLayoutGroup>();
-        f1.spacing = 6f;
-        f1.childControlWidth = true;
-        f1.childControlHeight = true;
-        f1.childForceExpandWidth = false;
-        f1.childForceExpandHeight = false;
-
-        string[] availLabels = { "Все", "Свободные", "Занятые" };
-        for (int i = 0; i < availLabels.Length; i++)
+        Transform row1 = CreateRow(workersSection.transform, "FilterRow1", 36f);
+        string[] labels = { "Все", "Свободные", "Занятые" };
+        for (int i = 0; i < labels.Length; i++)
         {
             var mode = (AvailabilityFilter)i;
-            var btn = CreateSimpleButton(filterRow1.transform, availLabels[i], 36f, 15, Color.white, true, () =>
+            Button b = CreateButton(row1, labels[i], 36f, 15, Color.white, () =>
             {
                 availabilityFilter = mode;
                 RebuildAll(resetScroll: true);
             });
-            btn.GetComponent<LayoutElement>().flexibleWidth = 1f;
-            availabilityButtons.Add(btn);
-            availabilityImages.Add((Image)btn.targetGraphic);
+            b.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            availabilityButtons.Add(b);
+            availabilityImages.Add((Image)b.targetGraphic);
         }
+        workersCountText = CreateText(row1, 15, FontStyle.Bold, TextAnchor.MiddleRight);
+        workersCountText.gameObject.AddComponent<LayoutElement>().preferredWidth = 84f;
 
-        workersCountText = CreateText(filterRow1.transform, f, 15, FontStyle.Bold, 36f, TextAnchor.MiddleRight);
-        var countLe = workersCountText.GetComponent<LayoutElement>();
-        countLe.minWidth = 84f;
-        countLe.preferredWidth = 84f;
-        countLe.flexibleWidth = 0f;
-
-        var filterRow2 = new GameObject("FilterRow2", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-        filterRow2.transform.SetParent(workersSection.transform, false);
-        var f2Le = filterRow2.GetComponent<LayoutElement>();
-        f2Le.minHeight = 36f;
-        f2Le.preferredHeight = 36f;
-        f2Le.flexibleHeight = 0f;
-        var f2 = filterRow2.GetComponent<HorizontalLayoutGroup>();
-        f2.spacing = 6f;
-        f2.childControlWidth = true;
-        f2.childControlHeight = true;
-        f2.childForceExpandWidth = false;
-        f2.childForceExpandHeight = false;
-
-        skillModeBtn = CreateSimpleButton(filterRow2.transform, "Навык", 36f, 15, Color.white, true, CycleSkillMode);
+        Transform row2 = CreateRow(workersSection.transform, "FilterRow2", 36f);
+        skillModeBtn = CreateButton(row2, "Навык", 36f, 15, Color.white, () =>
+        {
+            skillFilterMode = (SkillFilterMode)(((int)skillFilterMode + 1) % 3);
+            RebuildAll(resetScroll: true);
+        });
         skillModeBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
         skillModeImg = (Image)skillModeBtn.targetGraphic;
         skillModeLabel = skillModeBtn.GetComponentInChildren<Text>();
 
-        specificSkillBtn = CreateSimpleButton(filterRow2.transform, "Навык ▸", 36f, 15, Color.white, true, CycleSpecificSkill);
+        specificSkillBtn = CreateButton(row2, "Навык ▸", 36f, 15, Color.white, () =>
+        {
+            int count = Enum.GetValues(typeof(WorkSkill)).Length;
+            specificSkill = (WorkSkill)(((int)specificSkill + 1) % count);
+            RebuildAll(resetScroll: true);
+        });
         var specLe = specificSkillBtn.GetComponent<LayoutElement>();
-        specLe.minWidth = 200f;
-        specLe.preferredWidth = 200f;
-        specLe.flexibleWidth = 0f;
+        specLe.minWidth = 220f;
+        specLe.preferredWidth = 220f;
         specificSkillImg = (Image)specificSkillBtn.targetGraphic;
         specificSkillLabel = specificSkillBtn.GetComponentInChildren<Text>();
 
         var scrollGo = new GameObject("WorkersScroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect), typeof(LayoutElement));
         scrollGo.transform.SetParent(workersSection.transform, false);
-        var sLe = scrollGo.GetComponent<LayoutElement>();
-        sLe.flexibleHeight = 1f;
-        sLe.minHeight = 110f;
+        workersScrollLayout = scrollGo.GetComponent<LayoutElement>();
         scrollGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.25f);
 
-        var contentGo = new GameObject("WorkersContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
         contentGo.transform.SetParent(scrollGo.transform, false);
         workersContainer = (RectTransform)contentGo.transform;
         workersContainer.anchorMin = new Vector2(0f, 1f);
@@ -603,70 +571,62 @@ public class BuildingInteractionUI : MonoBehaviour
         workersContainer.pivot = new Vector2(0.5f, 1f);
         workersContainer.offsetMin = Vector2.zero;
         workersContainer.offsetMax = Vector2.zero;
-
-        var cl = contentGo.GetComponent<VerticalLayoutGroup>();
-        cl.padding = new RectOffset(4, 4, 4, 4);
-        cl.spacing = 6f;
-        cl.childControlWidth = true;
-        cl.childControlHeight = true;
-        cl.childForceExpandWidth = true;
-        cl.childForceExpandHeight = false;
-
-        var cf = contentGo.GetComponent<ContentSizeFitter>();
-        if (cf == null) cf = contentGo.AddComponent<ContentSizeFitter>();
-        cf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        cf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        SetupColumn(contentGo.GetComponent<VerticalLayoutGroup>(), new RectOffset(4, 4, 4, 4), 6f);
+        contentGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         workersScroll = scrollGo.GetComponent<ScrollRect>();
         workersScroll.viewport = (RectTransform)scrollGo.transform;
         workersScroll.content = workersContainer;
         workersScroll.horizontal = false;
-        workersScroll.vertical = true;
         workersScroll.movementType = ScrollRect.MovementType.Clamped;
         workersScroll.scrollSensitivity = 40f;
 
-        footerSection = new GameObject("Footer", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-        footerSection.transform.SetParent(panelRoot.transform, false);
-        var footerLe = footerSection.GetComponent<LayoutElement>();
-        footerLe.minHeight = footerHeight;
-        footerLe.preferredHeight = footerHeight;
-        footerLe.flexibleHeight = 0f;
+        Text tip = CreateText(workersSection.transform, 13, FontStyle.Normal, TextAnchor.MiddleCenter);
+        tip.color = new Color(0.7f, 0.7f, 0.76f, 1f);
+        tip.text = "Можно и так: выбрать жителя и нажать ПКМ по зданию";
+    }
 
-        var fl = footerSection.GetComponent<HorizontalLayoutGroup>();
-        fl.spacing = 10f;
-        fl.childControlHeight = true;
-        fl.childForceExpandHeight = true;
+    private void BuildFooter()
+    {
+        Transform footer = CreateRow(panelRoot.transform, "Footer", footerHeight);
 
-        demolishBtn = CreateSimpleButton(footerSection.transform, "Снести (50%)", footerHeight, 17,
-            new Color(0.48f, 0.26f, 0.26f, 1f), true, () =>
-            {
-                if (!confirmDemolish)
-                {
-                    confirmDemolish = true;
-                    RefreshDemolishButton();
-                    return;
-                }
-                if (cachedSpawner == null) cachedSpawner = FindAnyObjectByType<BuildingSpawner>();
-                cachedSpawner?.Demolish(selectedBuilding);
-                Close();
-            });
+        demolishBtn = CreateButton(footer, "Снести", footerHeight, 15, new Color(0.48f, 0.26f, 0.26f, 1f), OnDemolishClicked);
         demolishBtn.GetComponent<LayoutElement>().flexibleWidth = 1f;
         demolishLabel = demolishBtn.GetComponentInChildren<Text>();
 
-        var closeBtn = CreateSimpleButton(footerSection.transform, "Закрыть", footerHeight, 17,
-            new Color(0.62f, 0.28f, 0.28f, 1f), true, Close);
-        closeBtn.GetComponent<LayoutElement>().preferredWidth = 160f;
-
-        panelRoot.SetActive(false);
+        Button close = CreateButton(footer, "Закрыть", footerHeight, 17, new Color(0.32f, 0.36f, 0.44f, 1f), Close);
+        close.GetComponent<LayoutElement>().preferredWidth = 160f;
     }
 
-    private float CalculateStatusHeight(string text)
+    private static void SetupColumn(VerticalLayoutGroup layout, RectOffset padding, float spacing)
     {
-        float contentWidth = Mathf.Max(100f, panelWidth - 40f);
-        var settings = statusText.GetGenerationSettings(new Vector2(contentWidth, 0f));
-        float ppu = Mathf.Max(0.01f, statusText.pixelsPerUnit);
-        float preferred = statusText.cachedTextGeneratorForLayout.GetPreferredHeight(text ?? string.Empty, settings) / ppu;
-        return Mathf.Clamp(preferred + 8f, 28f, 150f);
+        layout.padding = padding;
+        layout.spacing = spacing;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+    }
+
+    private static Transform CreateRow(Transform parent, string name, float height)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+        SetHeight(go.GetComponent<LayoutElement>(), height);
+
+        var layout = go.GetComponent<HorizontalLayoutGroup>();
+        layout.spacing = 8f;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        return go.transform;
+    }
+
+    private static void SetHeight(LayoutElement element, float height)
+    {
+        element.minHeight = height;
+        element.preferredHeight = height;
     }
 
     private static void ClearChildren(Transform parent)
@@ -681,17 +641,13 @@ public class BuildingInteractionUI : MonoBehaviour
 
     private Font GetFont() => font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-    private Text CreateText(Transform parent, Font f, int size, FontStyle style, float height, TextAnchor alignment)
+    private Text CreateText(Transform parent, int size, FontStyle style, TextAnchor alignment)
     {
-        var go = new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+        var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
         go.transform.SetParent(parent, false);
-        var le = go.GetComponent<LayoutElement>();
-        le.minHeight = height;
-        le.preferredHeight = height;
-        le.flexibleHeight = 0f;
 
         var t = go.GetComponent<Text>();
-        t.font = f;
+        t.font = GetFont();
         t.fontSize = size;
         t.fontStyle = style;
         t.alignment = alignment;
@@ -699,46 +655,28 @@ public class BuildingInteractionUI : MonoBehaviour
         t.supportRichText = true;
         t.raycastTarget = false;
         t.horizontalOverflow = HorizontalWrapMode.Wrap;
-        t.verticalOverflow = VerticalWrapMode.Truncate;
         return t;
     }
 
-    private Button CreateSimpleButton(Transform parent, string text, float height, int fontSize, Color bgColor, bool interactable, UnityAction onClick)
+    private Button CreateButton(Transform parent, string text, float height, int fontSize, Color color, UnityAction onClick)
     {
         var go = new GameObject("Btn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
         go.transform.SetParent(parent, false);
-        var le = go.GetComponent<LayoutElement>();
-        le.minHeight = height;
-        le.preferredHeight = height;
-        le.flexibleHeight = 0f;
+        SetHeight(go.GetComponent<LayoutElement>(), height);
 
-        var img = go.GetComponent<Image>();
-        img.raycastTarget = true;
+        var image = go.GetComponent<Image>();
+        var button = go.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(onClick);
+        PixelUiStyle.ApplyButton(image, button, color);
 
-        var btn = go.GetComponent<Button>();
-        btn.targetGraphic = img;
-        btn.interactable = interactable;
-        btn.onClick.AddListener(onClick);
-        PixelUiStyle.ApplyButton(img, btn, bgColor);
-
-        var lblGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
-        lblGo.transform.SetParent(go.transform, false);
-        var r = (RectTransform)lblGo.transform;
+        Text label = CreateText(go.transform, fontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
+        var r = label.rectTransform;
         r.anchorMin = Vector2.zero;
         r.anchorMax = Vector2.one;
         r.offsetMin = new Vector2(10f, 2f);
         r.offsetMax = new Vector2(-10f, -2f);
-
-        var t = lblGo.GetComponent<Text>();
-        t.font = GetFont();
-        t.fontSize = fontSize;
-        t.alignment = TextAnchor.MiddleCenter;
-        t.color = Color.white;
-        t.raycastTarget = false;
-        t.resizeTextForBestFit = true;
-        t.resizeTextMinSize = 11;
-        t.resizeTextMaxSize = fontSize;
-        t.text = text;
-        return btn;
+        label.text = text;
+        return button;
     }
 }

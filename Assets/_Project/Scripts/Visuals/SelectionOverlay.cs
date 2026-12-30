@@ -6,6 +6,10 @@ public class SelectionOverlay : MonoBehaviour
     [SerializeField] private string sortingLayerName = "Overlay";
     [Tooltip("Заливки рисуются на этом порядке, контуры на единицу выше. Курсор клетки должен быть выше.")]
     [SerializeField] private int sortingOrder = -2;
+    [Tooltip("Сдвиг ромбов в пикселях при PPU 32. Должен совпадать с Pixel Offset у CellCursor.")]
+    [SerializeField] private Vector2Int pixelOffset = new Vector2Int(0, -4);
+
+    private const float PixelsPerUnit = 32f;     // как у спрайтов из CellSprites
 
     private readonly List<SpriteRenderer> pool = new List<SpriteRenderer>();
     private int used;
@@ -32,7 +36,7 @@ public class SelectionOverlay : MonoBehaviour
         sr.sprite = filled ? CellSprites.DiamondFilled : CellSprites.Diamond;
         sr.color = color;
         sr.sortingOrder = sortingOrder + (filled ? 0 : 1);
-        sr.transform.position = map.CellToWorld(cell);
+        sr.transform.position = map.CellToWorld(cell) + new Vector3(pixelOffset.x, pixelOffset.y, 0f) / PixelsPerUnit;
         sr.enabled = true;
     }
 

@@ -36,8 +36,9 @@ public class BuildModeBar : MonoBehaviour
 
         ApplyBottomLayout();
 
+        // Текст подсказки сохранён в сцене, поэтому новую клавишу дописываем здесь
         if (hintText != null)
-            hintText.text = controlsHint;
+            hintText.text = controlsHint + "   •   <color=#FFD27D>[ПКМ / Esc]</color> Отмена";
     }
 
     private void ApplyBottomLayout()
@@ -55,7 +56,7 @@ public class BuildModeBar : MonoBehaviour
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.anchoredPosition = new Vector2(0f, bottomMargin);
-            rt.sizeDelta = barSize;
+            rt.sizeDelta = new Vector2(barSize.x, Mathf.Max(barSize.y, 136f));   // цена и описание в две строки
         }
     }
 
@@ -82,7 +83,10 @@ public class BuildModeBar : MonoBehaviour
             titleText.text = buildingName;
 
         if (descriptionText != null)
+        {
+            descriptionText.overflowMode = TextOverflowModes.Ellipsis;
             descriptionText.text = string.IsNullOrEmpty(description) ? "" : description;
+        }
 
         if (iconImage != null)
         {

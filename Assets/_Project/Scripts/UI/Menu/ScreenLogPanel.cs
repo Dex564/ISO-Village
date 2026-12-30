@@ -24,7 +24,10 @@ public class ScreenLogPanel : MonoBehaviour
     private struct MessageEntry
     {
         public TMP_Text text;
-        public float time;
+        public float expires;
+        public float lifetimeScale;
+        public string message;
+        public int repeats;
     }
 
     private void Awake()
@@ -77,10 +80,26 @@ public class ScreenLogPanel : MonoBehaviour
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
     }
 
-    public void AddMessage(string message, Color color)
+    public void AddMessage(string message, Color color) => AddMessage(message, color, 1f);
+
+    public void AddMessage(string message, Color color, float lifetimeScale)
     {
         if (string.IsNullOrEmpty(message)) return;
         BuildUI();
+
+        // Повтор последнего сообщения не занимает новую строку
+        if (entries.Count > 0)
+        {
+            MessageEntry last = entries[entries.Count - 1];
+            if (last.message == message && last.text != null)
+            {
+                last.repeats++;
+                last.text.text = $"{message} ×{last.repeats}";
+                last.expires = Time.unscaledTime + messageLifetime * last.lifetimeScale;
+                entries[entries.Count - 1] = last;
+                return;
+            }
+        }
 
         var textGo = new GameObject("Msg", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGo.transform.SetParent(rootRect, false);
@@ -95,7 +114,14 @@ public class ScreenLogPanel : MonoBehaviour
         le.minWidth = Mathf.Max(0f, minPanelWidth - layout.padding.horizontal);
         le.preferredWidth = 420f;
 
-        entries.Add(new MessageEntry { text = tmp, time = Time.unscaledTime });
+        entries.Add(new MessageEntry
+        {
+            text = tmp,
+            expires = Time.unscaledTime + messageLifetime * lifetimeScale,
+            lifetimeScale = lifetimeScale,
+            message = message,
+            repeats = 1
+        });
 
         while (entries.Count > maxMessages)
         {
@@ -121,7 +147,7 @@ public class ScreenLogPanel : MonoBehaviour
         float now = Time.unscaledTime;
         for (int i = entries.Count - 1; i >= 0; i--)
         {
-            if (now - entries[i].time > messageLifetime)
+            if (now > entries[i].expires)
             {
                 if (entries[i].text != null)
                     Destroy(entries[i].text.gameObject);

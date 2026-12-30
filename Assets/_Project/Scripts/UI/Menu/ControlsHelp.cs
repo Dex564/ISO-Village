@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
@@ -16,21 +16,23 @@ public class ControlsHelp : MonoBehaviour
         "<b>Цель</b> всегда написана вверху экрана. Жители едят каждый день,\n" +
         "а зимой кусты и фермы не растут и нужны дрова — запасайся заранее.\n" +
         "Лесопилка у леса и каменоломня у камней работают быстрее.\n" +
-        "Монеты даёт Плавильня. Жильё позволяет нанимать жителей в Таверне.\n\n" +
+        "Монеты даёт Плавильня. Жильё позволяет нанимать жителей в Таверне.\n" +
+        "Ратуша даёт перки, открывает здания и их улучшения.\n\n" +
         "<b>Камера:</b> WASD или стрелки, средняя кнопка мыши, колесо — зум\n" +
-        "<b>Выбрать жителя или здание:</b> ЛКМ\n" +
-        "<b>Приказ выбранному жителю:</b> ПКМ\n" +
-        "<b>Пометить для добычи:</b> T — камень, Y — кусты, U — деревья\n" +
-        "        затем выделить область ЛКМ (с Ctrl — снять метки)\n" +
-        "<b>Стройка:</b> B, выбор — Q / E, повернуть — R\n" +
-        "<b>Ресурсы:</b> Tab     <b>Скорость игры:</b> 1 / 2 / 3\n" +
-        "<b>Снести здание:</b> клик по нему\n" +
-        "<b>Отмена / пауза:</b> Esc";
+        "<b>Выбрать жителя или здание:</b> ЛКМ     <b>Список жителей:</b> L\n" +
+        "<b>Приказ жителю:</b> ПКМ по клетке, ресурсу или зданию (назначить)\n" +
+        "<b>Приказ в очередь:</b> Shift + ПКМ     <b>Авторабота жителя:</b> F\n" +
+        "<b>Метки добычи:</b> T — камень, Y — кусты, U — деревья,\n" +
+        "        выделить область ЛКМ; X или Ctrl — снимать метки\n" +
+        "<b>Убрать кусты под стройку:</b> C (насовсем)\n" +
+        "<b>Стройка:</b> B, выбор — Q / E, повернуть — R, отмена — ПКМ\n" +
+        "<b>Склад:</b> Tab\n" +
+        "<b>Пауза:</b> Пробел (приказы доступны)     <b>Скорость:</b> 1 – 5\n" +
+        "<b>Отмена / меню:</b> Esc";
 
     public static bool IsOpen { get; private set; }
 
     private GameObject window;
-    private bool wasPaused;
 
     private void Start()
     {
@@ -54,8 +56,7 @@ public class ControlsHelp : MonoBehaviour
 
     private void Open()
     {
-        wasPaused = GamePause.IsPaused;
-        GamePause.Set(true);
+        GamePause.Lock(this);
         window.SetActive(true);
         IsOpen = true;
     }
@@ -64,7 +65,7 @@ public class ControlsHelp : MonoBehaviour
     {
         window.SetActive(false);
         IsOpen = false;
-        GamePause.Set(wasPaused);
+        GamePause.Unlock(this);
 
         PlayerPrefs.SetInt(SeenKey, 1);
         PlayerPrefs.Save();
@@ -73,6 +74,7 @@ public class ControlsHelp : MonoBehaviour
     private void OnDestroy()
     {
         IsOpen = false;
+        GamePause.Unlock(this);
     }
 
     private void BuildUi()
@@ -102,13 +104,18 @@ public class ControlsHelp : MonoBehaviour
         Stretch((RectTransform)window.transform, 0f);
         window.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
 
-        var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+        // Высота окна подстраивается под текст
+        var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
         panel.transform.SetParent(window.transform, false);
-        ((RectTransform)panel.transform).sizeDelta = new Vector2(980f, 720f);
+        ((RectTransform)panel.transform).sizeDelta = new Vector2(980f, 0f);
+        var layout = panel.GetComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(40, 40, 32, 32);
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        panel.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         PixelUiStyle.ApplyPanel(panel.GetComponent<Image>());
 
-        Text body = CreateText(panel.transform, Body + "\n\n<color=#FFD27D>F1 или Esc — закрыть</color>", 26, TextAnchor.MiddleLeft);
-        Stretch(body.rectTransform, 40f);
+        CreateText(panel.transform, Body + "\n\n<color=#FFD27D>F1 или Esc — закрыть</color>", 24, TextAnchor.MiddleLeft);
 
         window.SetActive(false);
     }

@@ -13,6 +13,14 @@ public class BerryBush : MonoBehaviour
     private float regrowTimer;
     private bool isRegrowing;
 
+    public float RegrowLeft => isRegrowing ? regrowTimer : 0f;
+
+    public void RestoreRegrow(float secondsLeft)
+    {
+        StartRegrow();
+        if (secondsLeft > 0f) regrowTimer = secondsLeft;
+    }
+
     private void Awake()
     {
         node = GetComponent<ResourceNode>();

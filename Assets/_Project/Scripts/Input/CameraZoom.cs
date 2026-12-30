@@ -42,7 +42,7 @@ public class CameraZoom : MonoBehaviour
     void Update()
     {
         bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-        if (!BuildingInteractionUI.IsAnyOpen && !GamePause.IsPaused && !overUi)
+        if (!BuildingInteractionUI.IsAnyOpen && !UiGate.Blocked && !overUi)
         {
             float scroll = Input.GetAxis("Mouse ScrollWheel");
 

@@ -49,6 +49,27 @@ public class Settler : MonoBehaviour
     public string PrefabId { get; set; }
     public ResourceNode TargetNode => targetNode;
 
+    public const int MaxQueuedOrders = 8;
+    private const float UnreachableRetrySeconds = 5f;
+
+    private readonly List<SettlerOrder> orders = new List<SettlerOrder>();
+    public IReadOnlyList<SettlerOrder> Orders => orders;
+
+    private bool targetFromOrder;   // ресурс выбран игроком, а не самим жителем
+    private bool workUnreachable;
+
+    public bool AutoWork
+    {
+        get => autoWork;
+        set
+        {
+            autoWork = value;
+            nextJobCheck = 0f;
+            // Самостоятельно взятую работу бросает сразу, приказ игрока доделывает
+            if (!value && targetNode != null && !targetFromOrder) StopWork();
+        }
+    }
+
     private Vector2Int? pendingTargetCell;
 
     public Vector2Int CellPos { get; private set; }
@@ -62,20 +83,29 @@ public class Settler : MonoBehaviour
     {
         get
         {
-            if (HasAssignedWorkplace)
-                return $"Назначен: {AssignedWorkplace.BuildingTitle}";
+            string current = CurrentActivity();
+            return orders.Count > 0 ? $"{current} (в очереди: {orders.Count})" : current;
+        }
+    }
 
-            switch (state)
-            {
-                case State.Moving:
-                    return targetNode != null ? $"Идёт к ресурсу: {targetNode.Data.displayName}" : "Идёт";
-                case State.Mining:
-                    return targetNode != null
-                        ? $"Добывает: {targetNode.Data.displayName} (осталось {targetNode.Remaining})"
-                        : "Работает";
-                default:
-                    return "Свободен";
-            }
+    private string CurrentActivity()
+    {
+        switch (state)
+        {
+            case State.Moving:
+                if (targetNode != null) return $"Идёт к ресурсу: {targetNode.Data.displayName}";
+                return HasAssignedWorkplace ? $"Идёт (работа: {AssignedWorkplace.BuildingTitle})" : "Идёт";
+            case State.Mining:
+                return targetNode != null
+                    ? $"Добывает: {targetNode.Data.displayName} (осталось {targetNode.Remaining})"
+                    : "Работает";
+            default:
+                if (HasAssignedWorkplace)
+                {
+                    if (workUnreachable) return $"Нет пути к работе: {AssignedWorkplace.BuildingTitle}";
+                    return $"Работает: {AssignedWorkplace.BuildingTitle}";
+                }
+                return autoWork ? "Свободен" : "Ждёт приказа (авторабота выключена)";
         }
     }
 
@@ -144,12 +174,15 @@ public class Settler : MonoBehaviour
             AssignedWorkplace.UnassignWorker(this);
 
         AssignedWorkplace = building;
+        workUnreachable = false;
+        orders.Clear();
         StopWork();
     }
 
     public void ClearWorkplace()
     {
         AssignedWorkplace = null;
+        workUnreachable = false;
         StopWork();
     }
 
@@ -171,8 +204,18 @@ public class Settler : MonoBehaviour
         settlerName = s.displayName;
         skills.Load(s.skills);
         skills.EnsureFor(race);
+        autoWork = !s.autoWorkOff;
 
         if (s.hasTarget) pendingTargetCell = s.targetCell;
+    }
+
+    /// <summary>Вызывать после назначения на работу: назначение очищает очередь.</summary>
+    public void LoadOrders(List<SettlerOrder> saved)
+    {
+        orders.Clear();
+        if (saved == null) return;
+        foreach (SettlerOrder o in saved)
+            if (orders.Count < MaxQueuedOrders) orders.Add(new SettlerOrder { mine = o.mine, cell = o.cell });
     }
 
     private void RestoreTarget(WorldMap map, Vector2Int cell)
@@ -181,7 +224,7 @@ public class Settler : MonoBehaviour
         if (c == null || c.Occupant == null) return;
 
         ResourceNode node = c.Occupant.GetComponent<ResourceNode>();
-        if (node != null) Mine(node);
+        if (node != null) StartMining(node, false);
     }
 
     private void Awake()
@@ -221,6 +264,7 @@ public class Settler : MonoBehaviour
     private void OnDestroy()
     {
         ReleaseTarget();
+        if (AssignedWorkplace != null) AssignedWorkplace.UnassignWorker(this);
     }
 
     private bool EnsureInitialized()
@@ -274,7 +318,78 @@ public class Settler : MonoBehaviour
         marker.sortingOrder = -1;
     }
 
+    /// <summary>Приказ «идти сейчас»: заменяет очередь.</summary>
     public bool MoveTo(Vector2Int goal)
+    {
+        if (!StartMove(goal)) return false;
+        orders.Clear();
+        return true;
+    }
+
+    /// <summary>Приказ «добывать сейчас»: заменяет очередь.</summary>
+    public bool Mine(ResourceNode node)
+    {
+        if (!StartMining(node, true)) return false;
+        orders.Clear();
+        return true;
+    }
+
+    public bool QueueMove(Vector2Int cell) => Enqueue(false, cell);
+
+    public bool QueueMine(ResourceNode node)
+    {
+        if (node == null) return false;
+        if (!CanWork(node.Data))
+        {
+            ReportCannotWork(node.Data);
+            return false;
+        }
+        if (!Enqueue(true, node.CellPos)) return false;
+
+        if (JobBoard.Instance != null) JobBoard.Instance.Designate(node);
+        return true;
+    }
+
+    public void ClearOrders()
+    {
+        orders.Clear();
+        StopWork();
+    }
+
+    private bool Enqueue(bool mine, Vector2Int cell)
+    {
+        if (orders.Count >= MaxQueuedOrders)
+        {
+            ScreenLog.Info($"{DisplayName}: очередь приказов заполнена ({MaxQueuedOrders}).");
+            return false;
+        }
+        orders.Add(new SettlerOrder { mine = mine, cell = cell });
+        return true;
+    }
+
+    private void RunNextOrder()
+    {
+        SettlerOrder order = orders[0];
+        orders.RemoveAt(0);
+
+        if (!order.mine)
+        {
+            StartMove(order.cell);
+            return;
+        }
+
+        Cell c = WorldMap.Instance.GetCell(order.cell);
+        if (c != null && c.Occupant != null && c.Occupant.TryGetComponent(out ResourceNode node) && !node.IsDepleted)
+            StartMining(node, true);
+    }
+
+    private void ReportCannotWork(ResourceNodeData resource)
+    {
+        ScreenLog.Info($"{DisplayName}: не умеет добывать «{resource.displayName}» " +
+                       $"(нужен навык «{resource.skill.DisplayName()}» уровня {resource.requiredSkillLevel}).");
+    }
+
+    private bool StartMove(Vector2Int goal)
     {
         if (!initialized) return false;
 
@@ -294,14 +409,19 @@ public class Settler : MonoBehaviour
         return true;
     }
 
-    public bool Mine(ResourceNode node)
+    private bool StartMining(ResourceNode node, bool fromOrder)
     {
-        if (!initialized || node == null || node.IsDepleted) return false;
+        if (!initialized || node == null) return false;
+
+        if (node.IsDepleted)
+        {
+            ScreenLog.Info($"{DisplayName}: здесь пока нечего собирать.");
+            return false;
+        }
 
         if (!CanWork(node.Data))
         {
-            ScreenLog.Info($"{DisplayName}: не умеет добывать «{node.Data.displayName}» " +
-                      $"(нужен навык «{node.Data.skill.DisplayName()}» уровня {node.Data.requiredSkillLevel}).");
+            ReportCannotWork(node.Data);
             return false;
         }
 
@@ -325,6 +445,7 @@ public class Settler : MonoBehaviour
         if (JobBoard.Instance != null) JobBoard.Instance.Designate(node);
         node.ClaimedBy = this;
         targetNode = node;
+        targetFromOrder = fromOrder;
         BeginPath(newPath);
         return true;
     }
@@ -337,6 +458,12 @@ public class Settler : MonoBehaviour
 
     private void UpdateIdle()
     {
+        if (orders.Count > 0)
+        {
+            RunNextOrder();
+            return;
+        }
+
         if (HasAssignedWorkplace)
         {
             UpdateWorkplaceBehavior();
@@ -349,9 +476,12 @@ public class Settler : MonoBehaviour
         JobBoard board = JobBoard.Instance;
         if (board == null) return;
 
+        if (!EnsureStandable()) return;
+
         if (board.TryClaim(this, out ResourceNode node, out List<Vector2Int> newPath))
         {
             targetNode = node;
+            targetFromOrder = false;
             BeginPath(newPath);
         }
     }
@@ -363,6 +493,7 @@ public class Settler : MonoBehaviour
 
         if (b.IsAdjacent(CellPos))
         {
+            workUnreachable = false;
             b.TickWork(this, Time.deltaTime);
             return;
         }
@@ -370,8 +501,41 @@ public class Settler : MonoBehaviour
         if (Time.time < nextJobCheck) return;
         nextJobCheck = Time.time + jobCheckInterval;
 
+        if (!EnsureStandable()) return;
+
         List<Vector2Int> p = Pathfinder.FindPathToArea(WorldMap.Instance, CellPos, b.Origin, b.Footprint);
-        if (p != null && p.Count > 0) BeginPath(p);
+        workUnreachable = p == null;
+        // Неудачный поиск обходит всю карту, поэтому повторяем его редко
+        if (workUnreachable) nextJobCheck = Time.time + UnreachableRetrySeconds;
+        else if (p.Count > 0) BeginPath(p);
+    }
+
+    // Если клетку под жителем заняли, выносим его на ближайшую свободную
+    private bool EnsureStandable()
+    {
+        WorldMap map = WorldMap.Instance;
+        Cell here = map.GetCell(CellPos);
+        if (here != null && here.Walkable) return true;
+
+        if (!SettlerSpawner.TryFindFreeCellNear(CellPos, 8, out Vector2Int free)) return false;
+        CellPos = free;
+        transform.position = map.CellToWorld(free);
+        return true;
+    }
+
+    // Дорогу перегородили: строим новую к той же цели
+    private bool TryRepath()
+    {
+        WorldMap map = WorldMap.Instance;
+        Vector2Int goal = path[path.Count - 1];
+        List<Vector2Int> newPath = targetNode != null
+            ? Pathfinder.FindPathToNeighbour(map, CellPos, targetNode.CellPos)
+            : Pathfinder.FindPath(map, CellPos, goal);
+        if (newPath == null) return false;
+
+        newPath.Insert(0, CellPos);     // сначала вернуться в центр своей клетки
+        BeginPath(newPath);
+        return true;
     }
 
     private void BeginPath(List<Vector2Int> newPath)
@@ -405,7 +569,7 @@ public class Settler : MonoBehaviour
             Cell next = map.GetCell(path[pathIndex]);
             if (next == null || !next.Walkable)
             {
-                StopWork();
+                if (!TryRepath()) StopWork();
                 return;
             }
 
@@ -491,7 +655,9 @@ public class Settler : MonoBehaviour
 
     private bool TargetLost()
     {
-        return targetNode != null && (targetNode.IsDepleted || !targetNode.IsDesignated);
+        // ReferenceEquals: выкорчеванный куст уже уничтожен, и обычное сравнение с null его «не видит»
+        return !ReferenceEquals(targetNode, null) &&
+               (targetNode == null || targetNode.IsDepleted || !targetNode.IsDesignated);
     }
 
     private void StopWork()

@@ -48,6 +48,32 @@ public class JobBoard : MonoBehaviour
         designated.Remove(node);
     }
 
+    public int CountBySkill(WorkSkill skill)
+    {
+        int count = 0;
+        for (int i = designated.Count - 1; i >= 0; i--)
+        {
+            ResourceNode n = designated[i];
+            if (n == null) designated.RemoveAt(i);
+            else if (n.Data != null && n.Data.skill == skill) count++;
+        }
+        return count;
+    }
+
+    /// <summary>Снимает все метки. Возвращает, сколько было снято.</summary>
+    public int CancelAll()
+    {
+        int count = 0;
+        for (int i = designated.Count - 1; i >= 0; i--)
+        {
+            if (designated[i] == null) continue;
+            designated[i].SetDesignated(false);
+            count++;
+        }
+        designated.Clear();
+        return count;
+    }
+
     public void Release(ResourceNode node, Settler settler)
     {
         if (node != null && node.ClaimedBy == settler) node.ClaimedBy = null;

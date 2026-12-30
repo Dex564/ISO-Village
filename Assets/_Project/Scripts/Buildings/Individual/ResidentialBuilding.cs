@@ -4,7 +4,14 @@ public class ResidentialBuilding : BuildingInteractable
 {
     [Header("Жильё")]
     [SerializeField] private int housingCapacity = 2;
-    public int HousingCapacity => housingCapacity;
+    public int HousingCapacity => housingCapacity + (Tier - 1);
+    public override bool Upgradable => true;
+
+    protected override void OnTierChanged()
+    {
+        if (SettlementProgression.Instance != null)
+            SettlementProgression.Instance.RecalculatePopulation();
+    }
 
     private void Awake()
     {
@@ -27,6 +34,6 @@ public class ResidentialBuilding : BuildingInteractable
 
     public override string GetStatusText()
     {
-        return $"Даёт мест для жителей: +{housingCapacity}";
+        return $"Даёт мест для жителей: +{HousingCapacity}";
     }
 }

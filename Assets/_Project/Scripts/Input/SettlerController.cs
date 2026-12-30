@@ -1,6 +1,8 @@
 ﻿using UnityEngine;
-using UnityEngine.EventSystems;
 
+// ПКМ: добыть, назначить на здание или идти. С Shift приказ встаёт в очередь.
+// Стройка и выделение области забирают ПКМ раньше (для отмены).
+[DefaultExecutionOrder(-20)]
 public class SettlerController : MonoBehaviour
 {
     [SerializeField] private Camera mainCamera;
@@ -14,30 +16,54 @@ public class SettlerController : MonoBehaviour
 
     private void Update()
     {
-        if (GamePause.IsPaused) return;
+        if (UiGate.Blocked) return;
         if (!Input.GetMouseButtonDown(orderMouseButton)) return;
 
         Settler settler = SelectionManager.Instance != null ? SelectionManager.Instance.Selected : null;
-        if (settler == null) return;
-
-        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+        if (settler == null || UiGate.PointerOverUi) return;
 
         WorldMap map = WorldMap.Instance;
         if (map == null || map.Size == 0) return;
 
-        Vector3 mouseWorld = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-        Vector2Int pos = map.WorldToCell(mouseWorld);
+        Vector2Int pos = map.WorldToCell(mainCamera.ScreenToWorldPoint(Input.mousePosition));
         Cell cell = map.GetCell(pos);
-        if (cell == null) return;
+        if (cell == null || !UiGate.TryTakeRightClick()) return;
+
+        bool queue = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
         if (cell.Occupant != null)
         {
-            ResourceNode node = cell.Occupant.GetComponent<ResourceNode>();
-            if (node != null) settler.Mine(node);
-            // else Debug.Log($"Клетка {pos} занята: {cell.Occupant.name}.");
+            if (cell.Occupant.TryGetComponent(out ResourceNode node))
+            {
+                if (queue) settler.QueueMine(node);
+                else settler.Mine(node);
+            }
+            else if (cell.Occupant.TryGetComponent(out BuildingInteractable building))
+            {
+                Assign(settler, building);
+            }
             return;
         }
 
-        if (cell.Walkable) settler.MoveTo(pos);
+        if (!cell.Walkable) return;
+
+        if (queue) settler.QueueMove(pos);
+        else settler.MoveTo(pos);
+    }
+
+    private static void Assign(Settler settler, BuildingInteractable building)
+    {
+        if (!building.CanAssignWorker)
+        {
+            ScreenLog.Info($"«{building.BuildingTitle}» не требует рабочего.");
+            return;
+        }
+        if (building.AssignedWorker == settler) return;
+
+        Settler previous = building.AssignedWorker;
+        if (!building.AssignWorker(settler)) return;
+
+        string replaced = previous != null ? $" вместо {previous.DisplayName}" : "";
+        ScreenLog.Info($"{settler.DisplayName} назначен: {building.BuildingTitle}{replaced}.");
     }
 }

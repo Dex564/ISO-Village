@@ -1,7 +1,43 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 public abstract class BuildingInteractable : MonoBehaviour
 {
+    public const int MaxTier = 3;
+    private const float TierSpeedStep = 0.25f;
+
+    /// <summary>Построенные здания (без «призрака» стройки: у него не вызывается Start).</summary>
+    public static readonly List<BuildingInteractable> All = new List<BuildingInteractable>();
+
+    public int Tier { get; private set; } = 1;
+    public float TierMultiplier => 1f + TierSpeedStep * (Tier - 1);
+    public virtual bool Upgradable => canAssignWorker;
+
+    public void SetTier(int tier)
+    {
+        Tier = Mathf.Clamp(tier, 1, MaxTier);
+        bonus = default;
+        nextBonusCheck = 0f;
+        OnTierChanged();
+    }
+
+    protected virtual void OnTierChanged() { }
+
+    public static int CountOf<T>() where T : BuildingInteractable
+    {
+        int count = 0;
+        for (int i = 0; i < All.Count; i++)
+            if (All[i] is T) count++;
+        return count;
+    }
+
+    // Состояние, которое переживает перезапуск (уровень здания и таймеры)
+    public virtual void Capture(PlacedBuildingData data) => data.tier = Tier;
+    public virtual void Restore(PlacedBuildingData data) => SetTier(data.tier);
+
+    /// <summary>Постоянные характеристики: рецепт, выработка, вместимость.</summary>
+    public virtual string GetStatsText() => "";
+
     [Header("Основные настройки")]
     [SerializeField] protected string buildingTitle = "Здание";
     [TextArea][SerializeField] protected string description;
@@ -44,7 +80,7 @@ public abstract class BuildingInteractable : MonoBehaviour
 
     protected virtual void Start()
     {
-        WorldMap map = WorldMap.Instance;
+        if (!All.Contains(this)) All.Add(this);
     }
 
     public bool IsAdjacent(Vector2Int cell)
@@ -89,6 +125,7 @@ public abstract class BuildingInteractable : MonoBehaviour
 
     protected virtual void OnDestroy()
     {
+        All.Remove(this);
         if (AssignedWorker != null) AssignedWorker.ClearWorkplace();
     }
 }

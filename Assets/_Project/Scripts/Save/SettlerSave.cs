@@ -15,15 +15,21 @@ public static class SettlerSave
                 prefabId = s.PrefabId,
                 displayName = s.DisplayName,
                 cell = s.CellPos,
-                skills = s.Skills.Snapshot()
+                skills = s.Skills.Snapshot(),
+                autoWorkOff = !s.AutoWork
             };
+
+            foreach (SettlerOrder o in s.Orders)
+                state.orders.Add(new SettlerOrder { mine = o.mine, cell = o.cell });
 
             if (s.HasAssignedWorkplace)
             {
                 state.hasWorkplace = true;
                 state.workplaceCell = s.AssignedWorkplace.Origin;
             }
-            else if (s.TargetNode != null && !s.TargetNode.IsDepleted)
+
+            // Текущий ресурс сохраняем и у рабочего здания: это может быть приказ игрока
+            if (s.TargetNode != null && !s.TargetNode.IsDepleted)
             {
                 state.hasTarget = true;
                 state.targetCell = s.TargetNode.CellPos;
@@ -61,6 +67,8 @@ public static class SettlerSave
                     : null;
                 if (b != null) b.AssignWorker(settler);
             }
+
+            settler.LoadOrders(s.orders);
         }
     }
 

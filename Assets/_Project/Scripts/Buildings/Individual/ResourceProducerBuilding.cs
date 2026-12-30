@@ -11,13 +11,28 @@ public class ResourceProducerBuilding : BuildingInteractable
 
     public ResourceType Produces => producedResource;
 
+    public override void Capture(PlacedBuildingData data)
+    {
+        base.Capture(data);
+        data.progress = workTimer;
+    }
+
+    public override void Restore(PlacedBuildingData data)
+    {
+        base.Restore(data);
+        workTimer = Mathf.Clamp(data.progress, 0f, baseCycleSeconds);
+    }
+
+    public override string GetStatsText() =>
+        $"Выработка: {producedResource.DisplayName()} ×{amountPerCycle}\nБазовый цикл: {baseCycleSeconds / TierMultiplier:0.#} с";
+
     public override void TickWork(Settler worker, float deltaTime)
     {
         float levelMult = SkillProgression.SpeedMultiplier(worker.Skills.GetLevel(requiredSkill));
         float raceMult = worker.Race != null ? worker.Race.GetWorkSpeedMultiplier(requiredSkill) : 1f;
         float speed = Mathf.Max(0.2f, levelMult * raceMult);
 
-        workTimer += deltaTime * speed * ColonyLife.WorkMultiplier * Bonus.Multiplier;
+        workTimer += deltaTime * speed * ColonyLife.WorkMultiplier * Bonus.Multiplier * TierMultiplier;
         if (workTimer >= baseCycleSeconds)
         {
             workTimer -= baseCycleSeconds;

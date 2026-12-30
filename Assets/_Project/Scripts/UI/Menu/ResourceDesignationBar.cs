@@ -26,7 +26,9 @@ public class ResourceDesignationBar : MonoBehaviour
     private Button modeButton;
     private Image modeButtonImage;
     private Text modeButtonLabel;
-    private readonly List<(AreaSelector.DesignationTool tool, Button btn, Image img)> toolButtons = new();
+    private readonly List<(AreaSelector.DesignationTool tool, Button btn, Image img, Text label)> toolButtons = new();
+    private readonly List<int> shownCounts = new();
+    private float nextCountRefresh;
     private bool isOpen;
     private AreaSelector.DesignationTool cachedTool;
     private bool cachedRemove;
@@ -55,10 +57,18 @@ public class ResourceDesignationBar : MonoBehaviour
             return;
         }
 
-        if (placement != null && placement.IsPlacing && selector != null && selector.IsModeActive)
-            selector.Deactivate();
+        // Панель инструментов и панель стройки занимают одно место
+        if (placement != null && placement.IsPlacing)
+        {
+            if (isOpen) SetMenuOpen(false);
+            return;
+        }
 
         if (selector == null) return;
+
+        // Инструмент могли включить горячей клавишей
+        if (selector.IsModeActive && !isOpen) SetMenuOpen(true);
+        if (isOpen) RefreshCounts();
 
         var active = selector.ActiveTool;
         bool remove = selector.RemoveMode;
@@ -75,6 +85,33 @@ public class ResourceDesignationBar : MonoBehaviour
             selector.Deactivate();
 
         RefreshVisuals();
+    }
+
+    private void RefreshCounts()
+    {
+        if (Time.unscaledTime < nextCountRefresh || JobBoard.Instance == null) return;
+        nextCountRefresh = Time.unscaledTime + 0.3f;
+
+        for (int i = 0; i < toolButtons.Count; i++)
+        {
+            var item = toolButtons[i];
+            if (item.tool.uproot) continue;
+            int count = JobBoard.Instance.CountBySkill(item.tool.skill);
+            if (count == shownCounts[i]) continue;
+
+            shownCounts[i] = count;
+            item.label.text = count > 0
+                ? $"{item.tool.label} [{item.tool.key}] · {count}"
+                : $"{item.tool.label} [{item.tool.key}]";
+        }
+    }
+
+    private void ClearAllMarks()
+    {
+        if (JobBoard.Instance == null) return;
+        int removed = JobBoard.Instance.CancelAll();
+        ScreenLog.Info($"Снято меток: {removed}");
+        nextCountRefresh = 0f;
     }
 
     private void ToggleMode()
@@ -127,7 +164,7 @@ public class ResourceDesignationBar : MonoBehaviour
         toggleGo.transform.SetParent(canvasGo.transform, false);
         var toggleRt = (RectTransform)toggleGo.transform;
         toggleRt.anchorMin = toggleRt.anchorMax = toggleRt.pivot = new Vector2(0.5f, 0f);
-        toggleRt.anchoredPosition = new Vector2(-515f, bottomMargin);
+        toggleRt.anchoredPosition = new Vector2(-560f, bottomMargin);
         toggleRt.sizeDelta = new Vector2(toggleButtonWidth, toggleButtonHeight);
 
         var toggleImg = toggleGo.GetComponent<Image>();
@@ -149,7 +186,7 @@ public class ResourceDesignationBar : MonoBehaviour
         layout.padding = new RectOffset(10, 10, 8, 8);
         layout.spacing = 8f;
         layout.childAlignment = TextAnchor.MiddleCenter;
-        layout.childControlWidth = false;
+        layout.childControlWidth = true;
         layout.childControlHeight = true;
         layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = true;
@@ -164,12 +201,13 @@ public class ResourceDesignationBar : MonoBehaviour
             {
                 if (tool == null) continue;
                 var captured = tool;
-                var (btn, img, _) = CreateBarButton(menuPanel.transform, usedFont, tool.label, 145f, idleToolColor, () =>
+                var (btn, img, label) = CreateBarButton(menuPanel.transform, usedFont, $"{tool.label} [{tool.key}]", 190f, idleToolColor, () =>
                 {
                     selector.SetTool(captured);
                     RefreshVisuals();
                 });
-                toolButtons.Add((captured, btn, img));
+                toolButtons.Add((captured, btn, img, label));
+                shownCounts.Add(0);
             }
         }
 
@@ -177,6 +215,8 @@ public class ResourceDesignationBar : MonoBehaviour
         modeButton = mBtn;
         modeButtonImage = mImg;
         modeButtonLabel = mLbl;
+
+        CreateBarButton(menuPanel.transform, usedFont, "Снять все", 130f, modeRemoveColor, ClearAllMarks);
 
         CreateBarButton(menuPanel.transform, usedFont, "Закрыть", 110f, new Color(0.55f, 0.25f, 0.25f, 1f), () => SetMenuOpen(false));
     }
@@ -188,6 +228,7 @@ public class ResourceDesignationBar : MonoBehaviour
         go.transform.SetParent(parent, false);
 
         var le = go.GetComponent<LayoutElement>();
+        le.minWidth = width;
         le.preferredWidth = width;
         le.flexibleHeight = 1f;
 
@@ -217,9 +258,6 @@ public class ResourceDesignationBar : MonoBehaviour
         t.alignment = TextAnchor.MiddleCenter;
         t.color = Color.white;
         t.raycastTarget = false;
-        t.resizeTextForBestFit = true;
-        t.resizeTextMinSize = 11;
-        t.resizeTextMaxSize = fontSize;
         t.text = text;
         return t;
     }

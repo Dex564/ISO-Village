@@ -49,6 +49,19 @@ public class PlacedBuildingData
     public int footprintX;
     public int footprintY;
     public bool flipped;
+
+    // Формат 3
+    public int tier = 1;
+    public float progress;      // рост / цикл производства
+    public float progressB;     // сбор урожая на ферме
+    public bool busy;           // переработка начата, сырьё списано
+}
+
+[Serializable]
+public class SettlerOrder
+{
+    public bool mine;           // true — добывать ресурс в клетке, false — идти в неё
+    public Vector2Int cell;
 }
 
 [Serializable]
@@ -66,4 +79,8 @@ public class SettlerState
     public Vector2Int workplaceCell;
 
     public List<SkillState> skills = new();
+
+    // Формат 3. Флаг «выключено», чтобы в старых сохранениях авторабота оставалась включённой
+    public bool autoWorkOff;
+    public List<SettlerOrder> orders = new();
 }

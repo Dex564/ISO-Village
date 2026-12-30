@@ -42,6 +42,8 @@ public class GameBootstrap : MonoBehaviour
             // сохранение перезаписало бы список поселенцев пустым.
             SaveManager.OnBeforeSave += SettlerSave.Capture;
             SaveManager.OnBeforeSave += SettlementSave.Capture;
+            SaveManager.OnBeforeSave += BuildingSave.Capture;
+            SaveManager.OnBeforeSave += ResourceNodeSave.CaptureRegrowing;
             worldReady = true;
         }
         finally
@@ -66,9 +68,12 @@ public class GameBootstrap : MonoBehaviour
     {
         SaveManager.OnBeforeSave -= SettlerSave.Capture;
         SaveManager.OnBeforeSave -= SettlementSave.Capture;
+        SaveManager.OnBeforeSave -= BuildingSave.Capture;
+        SaveManager.OnBeforeSave -= ResourceNodeSave.CaptureRegrowing;
         worldGenerator.OnWorldGenerated -= OnWorldReady;
     }
 
-    private void OnApplicationPause(bool paused) { if (paused) SaveManager.Save(); }
-    private void OnApplicationQuit() { SaveManager.Save(); }
+    // Наполовину загруженный мир не сохраняем: это перезаписало бы целый файл
+    private void OnApplicationPause(bool paused) { if (paused && worldReady) SaveManager.Save(); }
+    private void OnApplicationQuit() { if (worldReady) SaveManager.Save(); }
 }

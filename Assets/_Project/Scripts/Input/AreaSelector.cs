@@ -1,7 +1,7 @@
 ﻿using System;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
+[DefaultExecutionOrder(-40)]
 public class AreaSelector : MonoBehaviour
 {
     [Serializable]
@@ -12,6 +12,7 @@ public class AreaSelector : MonoBehaviour
         [Tooltip("Какие ресурсы этот инструмент помечает (по навыку)")]
         public WorkSkill skill = WorkSkill.Mining;
         public Color color = new Color(0.3f, 0.65f, 1f, 0.55f);
+        [NonSerialized] public bool uproot;     // не метит ресурсы, а убирает кусты
     }
 
     [Header("Ссылки")]
@@ -26,6 +27,8 @@ public class AreaSelector : MonoBehaviour
     [SerializeField] private int selectMouseButton = 0;
     [SerializeField] private KeyCode cancelKey = KeyCode.Escape;
     [SerializeField] private KeyCode removeModifier = KeyCode.LeftControl;
+    [SerializeField] private KeyCode removeToggleKey = KeyCode.X;
+    [SerializeField] private KeyCode clearBushesKey = KeyCode.C;
     [SerializeField] private int maxAreaCells = 3000;
 
     [Header("Цвета")]
@@ -40,9 +43,21 @@ public class AreaSelector : MonoBehaviour
     private bool hasLast;
     private int targetCount;
     private bool tooLarge;
+
+    private DesignationTool hintTool;
+    private bool hintRemove;
+    private int hintCount;
+    private string hint;
     public bool IsModeActive => active != null;
 
-    public DesignationTool[] Tools => tools;
+    public DesignationTool[] Tools
+    {
+        get
+        {
+            EnsureClearTool();
+            return tools;
+        }
+    }
     public DesignationTool ActiveTool => active;
     public bool RemoveMode { get; set; }
 
@@ -54,13 +69,30 @@ public class AreaSelector : MonoBehaviour
     private void Awake()
     {
         if (mainCamera == null) mainCamera = Camera.main;
+        EnsureClearTool();
+    }
+
+    // Добавляется кодом, чтобы не править список инструментов в сцене
+    private void EnsureClearTool()
+    {
+        if (tools == null) tools = new DesignationTool[0];
+        if (Array.Exists(tools, t => t != null && t.uproot)) return;
+
+        Array.Resize(ref tools, tools.Length + 1);
+        tools[tools.Length - 1] = new DesignationTool
+        {
+            label = "Расчистка",
+            key = clearBushesKey,
+            color = new Color(1f, 0.5f, 0.15f, 0.55f),
+            uproot = true
+        };
     }
 
     private void Update()
     {
         WorldMap map = WorldMap.Instance;
         if (map == null || map.Size == 0 || overlay == null) return;
-        if (GamePause.IsPaused)
+        if (UiGate.Blocked)
         {
             if (dragging) EndDrag();
             return;
@@ -72,10 +104,14 @@ public class AreaSelector : MonoBehaviour
             return;
         }
 
-        //HandleToolKeys();
+        HandleToolKeys();
         if (active == null) return;
 
-        if (Input.GetKeyDown(cancelKey))
+        if (Input.GetKeyDown(removeToggleKey)) RemoveMode = !RemoveMode;
+
+        bool overUi = UiGate.PointerOverUi;
+        if ((Input.GetKeyDown(cancelKey) && UiGate.TryTakeEscape()) ||
+            (Input.GetMouseButtonDown(1) && !overUi && UiGate.TryTakeRightClick()))
         {
             if (dragging) EndDrag();
             else ExitMode();
@@ -84,8 +120,9 @@ public class AreaSelector : MonoBehaviour
 
         Vector2Int raw = map.WorldToCell(mainCamera.ScreenToWorldPoint(Input.mousePosition));
 
-        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-        if (!dragging && !overUi && Input.GetMouseButtonDown(selectMouseButton) && map.InBounds(raw))
+        ShowHint(RemoveMode || Input.GetKey(removeModifier));
+        if (!dragging && !overUi && Input.GetMouseButtonDown(selectMouseButton) && map.InBounds(raw)
+            && UiGate.TryTakeLeftClick())
         {
             dragging = true;
             dragStart = raw;
@@ -123,16 +160,38 @@ public class AreaSelector : MonoBehaviour
         {
             if (!Input.GetKeyDown(tool.key)) continue;
 
-            if (active == tool) ExitMode();
-            else active = tool;
+            SetTool(tool);
+            if (active != null && BuildingInteractionUI.Instance != null) BuildingInteractionUI.Instance.Close();
             return;
         }
+    }
+
+    // Строку пересобираем только когда что-то изменилось, чтобы не мусорить каждый кадр
+    private void ShowHint(bool remove)
+    {
+        int count = dragging ? (tooLarge ? -2 : targetCount) : -1;
+        if (hint == null || hintTool != active || hintRemove != remove || hintCount != count)
+        {
+            hintTool = active;
+            hintRemove = remove;
+            hintCount = count;
+            string second = count == -2 ? "Область слишком большая"
+                : count >= 0 ? $"Ресурсов в области: {count}"
+                : active.uproot ? "ЛКМ — клетка или область, ПКМ/Esc — отмена"
+                : "ЛКМ — область, X — снять/выделить, ПКМ/Esc — выход";
+            if (active.uproot && count >= 0) second = $"Кустов в области: {count}";
+            string title = active.uproot ? "убрать кусты навсегда" : remove ? "снимаем метки" : "помечаем";
+            hint = $"{active.label}: {title}\n{second}";
+        }
+        ColonyHud.ShowCursorHint(hint);
     }
 
     private void ExitMode()
     {
         active = null;
+        hint = null;
         EndDrag();
+        ColonyHud.ShowCursorHint("");
     }
 
     private void EndDrag()
@@ -154,7 +213,7 @@ public class AreaSelector : MonoBehaviour
         overlay.Begin();
         if (!tooLarge)
         {
-            Color areaColor = remove ? removeColor : active.color;
+            Color areaColor = remove && !active.uproot ? removeColor : active.color;
 
             for (int x = min.x; x <= max.x; x++)
             {
@@ -182,6 +241,12 @@ public class AreaSelector : MonoBehaviour
             return;
         }
 
+        if (active.uproot)
+        {
+            UprootArea(map, min, max);
+            return;
+        }
+
         JobBoard board = JobBoard.Instance;
         if (board == null)
         {
@@ -206,8 +271,28 @@ public class AreaSelector : MonoBehaviour
         ScreenLog.Info($"{active.label}: {(remove ? "снято меток" : "помечено ресурсов")}: {changed}");
     }
 
+    private void UprootArea(WorldMap map, Vector2Int min, Vector2Int max)
+    {
+        int removed = 0;
+        for (int x = min.x; x <= max.x; x++)
+        {
+            for (int y = min.y; y <= max.y; y++)
+            {
+                ResourceNode node = GetNode(map, new Vector2Int(x, y));
+                if (node == null || !node.IsBush) continue;
+
+                node.Uproot();
+                removed++;
+            }
+        }
+
+        if (removed > 0) SaveManager.Save(false);
+        ScreenLog.Info($"Убрано кустов: {removed}");
+    }
+
     private bool IsTarget(ResourceNode node, bool remove)
     {
+        if (active.uproot) return node != null && node.IsBush;
         if (node == null || node.Data == null || node.Data.skill != active.skill) return false;
         return !remove || node.IsDesignated;
     }
@@ -242,19 +327,4 @@ public class AreaSelector : MonoBehaviour
     }
 
     public void Deactivate() => ExitMode();
-
-    private void OnGUI()
-    {
-        if (active == null) return;
-
-        string text = $"Режим: {active.label}. Выделяй область ЛКМ, Ctrl снимает метки, Esc выход.";
-        if (dragging)
-        {
-            text += tooLarge
-                ? "\nОбласть слишком большая."
-                : $"\nРесурсов в области: {targetCount}";
-        }
-
-        GUI.Label(new Rect(12f, Screen.height - 64f, 800f, 56f), text);
-    }
 }

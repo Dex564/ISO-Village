@@ -1,7 +1,8 @@
 ﻿using System;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
+// Единственный обработчик ЛКМ по миру: житель → здание → пустое место
+[DefaultExecutionOrder(-30)]
 public class SelectionManager : MonoBehaviour
 {
     public static SelectionManager Instance { get; private set; }
@@ -12,6 +13,7 @@ public class SelectionManager : MonoBehaviour
     [SerializeField] private int selectMouseButton = 0;
     [Tooltip("Запас вокруг спрайта поселенца, в единицах мира (маленькие спрайты трудно выбирать)")]
     [SerializeField] private float clickPadding = 0.15f;
+    [SerializeField] private KeyCode autoWorkKey = KeyCode.F;
 
     public Settler Selected { get; private set; }
 
@@ -31,20 +33,51 @@ public class SelectionManager : MonoBehaviour
 
     private void Update()
     {
-        if (GamePause.IsPaused) return;
-        if (!Input.GetMouseButtonDown(selectMouseButton)) return;
+        // Выбранный житель мог уйти из поселения
+        if (!ReferenceEquals(Selected, null) && Selected == null) Select(null);
 
-        if (placement != null && placement.IsPlacing) return;
-        if (areaSelector != null && areaSelector.IsModeActive) return;
-        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+        if (UiGate.Blocked) return;
+
+        bool inMode = (placement != null && placement.IsPlacing) || (areaSelector != null && areaSelector.IsModeActive);
+
+        if (Selected != null)
+        {
+            if (Input.GetKeyDown(autoWorkKey)) Selected.AutoWork = !Selected.AutoWork;
+
+            if (!inMode && !BuildingInteractionUI.IsAnyOpen && Input.GetKeyDown(KeyCode.Escape) && UiGate.TryTakeEscape())
+                Select(null);
+        }
+
+        if (inMode || !Input.GetMouseButtonDown(selectMouseButton)) return;
+        if (UiGate.PointerOverUi || !UiGate.TryTakeLeftClick()) return;
 
         Vector3 mouse = mainCamera.ScreenToWorldPoint(Input.mousePosition);
-        Select(FindSettlerAt(mouse));
+        BuildingInteractionUI buildingUi = BuildingInteractionUI.Instance;
+
+        // Житель нарисован поверх здания, поэтому он в приоритете
+        Settler settler = FindSettlerAt(mouse);
+        if (settler != null)
+        {
+            if (buildingUi != null) buildingUi.Close();
+            Select(settler);
+            return;
+        }
+
+        WorldMap map = WorldMap.Instance;
+        Cell cell = map != null ? map.GetCell(map.WorldToCell(mouse)) : null;
+        if (cell != null && cell.Occupant != null && cell.Occupant.TryGetComponent(out BuildingInteractable building))
+        {
+            if (buildingUi != null) buildingUi.Open(building);
+            return;
+        }
+
+        if (buildingUi != null) buildingUi.Close();
+        Select(null);
     }
 
     public void Select(Settler settler)
     {
-        if (settler == Selected) return;
+        if (ReferenceEquals(settler, Selected)) return;
 
         if (Selected != null) Selected.SetSelected(false);
         Selected = settler;

@@ -9,7 +9,22 @@ public class ColonyLife : MonoBehaviour
 {
     public static ColonyData Data => SaveManager.Current.colony;
     public static Season Season => ColonyRules.SeasonOf(Data.day);
-    public static float WorkMultiplier => ColonyRules.WorkMultiplier(Data);
+    public static float WorkMultiplier => ColonyRules.WorkMultiplier(Data) * SettlementMultiplier;
+
+    public static float SettlementMultiplier =>
+        SettlementProgression.Instance != null ? SettlementProgression.Instance.WorkMultiplier : 1f;
+
+    private const string AutoPauseKey = "autoPauseOnWarnings";
+
+    public static bool AutoPauseOnWarnings
+    {
+        get => PlayerPrefs.GetInt(AutoPauseKey, 0) == 1;
+        set
+        {
+            PlayerPrefs.SetInt(AutoPauseKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+    }
 
     private static readonly string[] Names = { "Ива", "Мирон", "Дарья", "Тихон", "Злата", "Фрол", "Весна", "Лука" };
 
@@ -96,11 +111,13 @@ public class ColonyLife : MonoBehaviour
 
     private static void HandleSpeedKeys()
     {
-        if (ColonyHud.IsModalOpen || ControlsHelp.IsOpen) return;
+        if (UiGate.Blocked) return;
 
         if (Input.GetKeyDown(KeyCode.Alpha1)) GamePause.SetSpeed(1);
         if (Input.GetKeyDown(KeyCode.Alpha2)) GamePause.SetSpeed(2);
         if (Input.GetKeyDown(KeyCode.Alpha3)) GamePause.SetSpeed(3);
+        if (Input.GetKeyDown(KeyCode.Alpha4)) GamePause.SetSpeed(5);
+        if (Input.GetKeyDown(KeyCode.Alpha5)) GamePause.SetSpeed(10);
         if (Input.GetKeyDown(KeyCode.Space)) GamePause.TogglePause();
     }
 
@@ -113,16 +130,36 @@ public class ColonyLife : MonoBehaviour
         ResourceService.Add(ResourceType.Food, -report.foodEaten);
         ResourceService.Add(ResourceType.Wood, -report.woodBurned);
 
-        ScreenLog.Info($"Рассвет дня {Data.day}. Съедено еды: {report.foodEaten}." +
-                       (report.woodBurned > 0 ? $" Сожжено дров: {report.woodBurned}." : ""));
+        Data.lastDawn = DawnSummary(report);
+        ScreenLog.Info(Data.lastDawn);
         if (report.hungry) ScreenLog.Error("Еды не хватило! Жители голодают и работают вдвое медленнее.");
         if (report.cold) ScreenLog.Error("Не хватило дров! Жители мёрзнут.");
         if (report.someoneLeaves) SettlerLeaves();
         if (Season != before) ScreenLog.Warn(SeasonMessage(Season));
 
+        bool warning = report.hungry || report.cold || report.someoneLeaves
+                       || (Season != before && Season == Season.Winter);
+        if (warning && AutoPauseOnWarnings)
+        {
+            GamePause.Set(true);
+            ScreenLog.Warn("Автопауза. Пробел — продолжить.");
+        }
+
         if (Data.day % ColonyRules.EventEveryDays == 0) StartRandomEvent();
 
-        SaveManager.Save();
+        SaveManager.Save(false);
+    }
+
+    private static string DawnSummary(DawnReport report)
+    {
+        int perDay = Settler.All.Count * ColonyRules.FoodPerSettler;
+        int days = perDay > 0 ? ResourceService.Get(ResourceType.Food) / perDay : 0;
+
+        string text = $"Рассвет дня {Data.day}: еда −{report.foodEaten}, запас на {days} дн.";
+        if (report.woodBurned > 0) text += $", дрова −{report.woodBurned}";
+        if (report.hungry) text += " <color=#FF7B6B>Голод!</color>";
+        if (report.cold) text += " <color=#BFD8FF>Холод!</color>";
+        return text;
     }
 
     private static string SeasonMessage(Season season)
@@ -171,15 +208,26 @@ public class ColonyLife : MonoBehaviour
         hud.ShowEvent(next);
     }
 
-    public bool CanChoose(EventChoice choice)
+    private const int ArrivalSearchRadius = 40;
+
+    public bool CanChoose(EventChoice choice) => GetBlockReason(choice) == null;
+
+    /// <summary>null — вариант доступен, иначе почему нет.</summary>
+    public string GetBlockReason(EventChoice choice)
     {
         foreach (Amount a in choice.cost)
-            if (ResourceService.Get(a.type) < a.value) return false;
+        {
+            int have = ResourceService.Get(a.type);
+            if (have < a.value) return $"не хватает: {a.type.DisplayName()} {have}/{a.value}";
+        }
 
-        if (!choice.addSettler) return true;
+        if (!choice.addSettler) return null;
 
         SettlementProgression prog = SettlementProgression.Instance;
-        return prog == null || Settler.All.Count < prog.PopulationCap;
+        if (prog != null && Settler.All.Count >= prog.PopulationCap)
+            return $"нет свободного жилья ({Settler.All.Count}/{prog.PopulationCap})";
+
+        return SettlerSpawner.TryFindFreeCellNear(Vector2Int.zero, ArrivalSearchRadius, out _) ? null : "негде разместить";
     }
 
     public void Choose(EventChoice choice)
@@ -206,7 +254,7 @@ public class ColonyLife : MonoBehaviour
     private void AddSettler()
     {
         if (settlerPrefabs == null || settlerPrefabs.Length == 0) return;
-        if (!SettlerSpawner.TryFindFreeCellNear(Vector2Int.zero, 12, out Vector2Int cell)) return;
+        if (!SettlerSpawner.TryFindFreeCellNear(Vector2Int.zero, ArrivalSearchRadius, out Vector2Int cell)) return;
 
         Settler s = SettlerSpawner.Spawn(settlerPrefabs[Random.Range(0, settlerPrefabs.Length)], cell);
         if (s != null) s.SetDisplayName(Names[Random.Range(0, Names.Length)]);

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Text;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -44,13 +43,13 @@ public class TavernBuilding : BuildingInteractable
         var prog = SettlementProgression.Instance;
         if (prog != null && Settler.All.Count >= prog.PopulationCap)
         {
-            reason = "Нет свободных домов! Постройте жильё.";
+            reason = $"нет свободного жилья ({Settler.All.Count}/{prog.PopulationCap})";
             return false;
         }
 
         if (ResourceService.Get(ResourceType.Coins) < option.coinsCost || ResourceService.Get(ResourceType.Food) < option.foodCost)
         {
-            reason = $"Нужно: {option.coinsCost} монет и {option.foodCost} еды.";
+            reason = $"нужно {option.coinsCost} монет и {option.foodCost} еды";
             return false;
         }
 
@@ -60,7 +59,11 @@ public class TavernBuilding : BuildingInteractable
 
     public bool TryHireSettler(int optionIndex)
     {
-        if (!CanHire(optionIndex, out _)) return false;
+        if (!CanHire(optionIndex, out string reason))
+        {
+            ScreenLog.Info($"Таверна: {reason}.");
+            return false;
+        }
 
         HireOption option = hireOptions[optionIndex];
 
@@ -87,22 +90,11 @@ public class TavernBuilding : BuildingInteractable
 
     public override string GetStatusText()
     {
+        // Цены и причины отказа показаны на кнопках найма
         var prog = SettlementProgression.Instance;
         int cur = Settler.All.Count;
         int max = prog != null ? prog.PopulationCap : 3;
 
-        var sb = new StringBuilder();
-        sb.AppendLine($"Население: {cur}/{max}");
-
-        if (hireOptions != null)
-        {
-            for (int i = 0; i < hireOptions.Length; i++)
-            {
-                var opt = hireOptions[i];
-                sb.AppendLine($"{opt.title}: {opt.coinsCost} монет, {opt.foodCost} еды");
-            }
-        }
-
-        return sb.ToString().TrimEnd();
+        return $"Население: {cur}/{max}";
     }
 }

@@ -20,4 +20,5 @@ public class ColonyData
     public string lastEventId;      // чтобы одно и то же не выпадало дважды подряд
 
     public List<Vector2Int> marked = new List<Vector2Int>();    // клетки, помеченные для добычи
+    public string lastDawn;         // сводка последнего рассвета для верхней панели
 }

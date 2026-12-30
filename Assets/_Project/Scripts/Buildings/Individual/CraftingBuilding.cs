@@ -20,6 +20,27 @@ public class CraftingBuilding : BuildingInteractable
 
     public ResourceType Consumes => inputResource;
 
+    public override void Capture(PlacedBuildingData data)
+    {
+        base.Capture(data);
+        data.busy = isCrafting;     // сырьё уже списано, поэтому начатый цикл нельзя терять
+        data.progress = craftTimer;
+    }
+
+    public override void Restore(PlacedBuildingData data)
+    {
+        base.Restore(data);
+        isCrafting = data.busy;
+        craftTimer = data.progress;
+    }
+
+    public override string GetStatsText()
+    {
+        string second = secondInputAmount > 0 ? $" + {secondInputResource.DisplayName()} ×{secondInputAmount}" : "";
+        return $"Рецепт: {inputResource.DisplayName()} ×{inputAmount}{second} → {outputResource.DisplayName()} ×{outputAmount}\n" +
+               $"Базовый цикл: {craftSeconds / TierMultiplier:0.#} с";
+    }
+
     public override void TickWork(Settler worker, float deltaTime)
     {
         if (!isCrafting)
@@ -43,7 +64,7 @@ public class CraftingBuilding : BuildingInteractable
         }
 
         float speed = SkillProgression.SpeedMultiplier(worker.Skills.GetLevel(requiredSkill));
-        craftTimer += deltaTime * speed * ColonyLife.WorkMultiplier * Bonus.Multiplier;
+        craftTimer += deltaTime * speed * ColonyLife.WorkMultiplier * Bonus.Multiplier * TierMultiplier;
 
         if (craftTimer >= craftSeconds)
         {

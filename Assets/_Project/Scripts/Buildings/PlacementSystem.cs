@@ -1,9 +1,11 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
+[DefaultExecutionOrder(-50)]
 public class PlacementSystem : MonoBehaviour
 {
+    private enum Block { None, Limit, Locked, Resources, Terrain, Spacing, Settler }
+
     [Header("Buildings")]
     [SerializeField] private int startIndex = 0;
     [SerializeField, Min(0)] private int minSpacingCells = 1;
@@ -19,6 +21,10 @@ public class PlacementSystem : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float ghostAlpha = 0.6f;
     [SerializeField] private Color validTint = Color.white;
     [SerializeField] private Color invalidTint = new Color(1f, 0.3f, 0.3f, 1f);
+
+    [Header("Подсветка клеток")]
+    [SerializeField] private Color validCells = new Color(0.3f, 1f, 0.4f, 0.45f);
+    [SerializeField] private Color invalidCells = new Color(1f, 0.3f, 0.3f, 0.5f);
 
     [Header("Input")]
     [SerializeField] private KeyCode togglePlacementKey = KeyCode.B;
@@ -37,6 +43,13 @@ public class PlacementSystem : MonoBehaviour
     private readonly List<Color> ghostBaseColors = new List<Color>();
     private bool? lastValid;
 
+    private SelectionOverlay overlay;
+    private Vector2Int shownOrigin;
+    private Block shownBlock;
+    private bool previewDirty = true;
+    private float nextPreviewRefresh;
+    private string hint = "";
+
     private BuildingData CurrentBuilding => availableBuildings[currentIndex];
 
     private void Awake()
@@ -52,20 +65,20 @@ public class PlacementSystem : MonoBehaviour
         }
 
         currentIndex = Mathf.Clamp(startIndex, 0, availableBuildings.Length - 1);
+        overlay = new GameObject("PlacementOverlay").AddComponent<SelectionOverlay>();
+        overlay.transform.SetParent(transform, false);
     }
+
+    private void OnDestroy() => Unsubscribe();
 
     private void Update()
     {
-        if (GamePause.IsPaused) return;
-
-        if (ColonyHud.IsModalOpen || BuildingInteractionUI.IsAnyOpen)
+        if (ColonyHud.IsModalOpen)
         {
             if (isPlacing) StopPlacing();
             return;
         }
-
-        if (Input.GetKeyDown(cycleNextKey)) CycleBuilding(+1);
-        if (Input.GetKeyDown(cyclePrevKey)) CycleBuilding(-1);
+        if (UiGate.Blocked) return;
 
         if (Input.GetKeyDown(togglePlacementKey))
         {
@@ -75,70 +88,102 @@ public class PlacementSystem : MonoBehaviour
 
         if (!isPlacing) return;
 
-        if (Input.GetKeyDown(cancelKey))
+        bool overUi = UiGate.PointerOverUi;
+        if ((Input.GetKeyDown(cancelKey) && UiGate.TryTakeEscape()) ||
+            (Input.GetMouseButtonDown(1) && !overUi && UiGate.TryTakeRightClick()))
         {
             StopPlacing();
             return;
         }
 
+        if (Input.GetKeyDown(cycleNextKey)) CycleBuilding(+1);
+        if (Input.GetKeyDown(cyclePrevKey)) CycleBuilding(-1);
+
         if (Input.GetKeyDown(flipKey))
         {
             flipped = !flipped;
             ApplyFlip(ghost);
+            previewDirty = true;
         }
 
         WorldMap map = WorldMap.Instance;
         if (ghost == null || map == null) return;
 
         Vector2Int footprint = GetFootprint();
-        Vector2Int origin = GetOrigin(map, footprint);
-
+        Vector2Int origin = GetOrigin(map);
         ghost.transform.position = GetCenter(map, origin, footprint);
 
-        bool unlocked = SettlementProgression.Instance == null
-                        || SettlementProgression.Instance.IsBuildingUnlocked(CurrentBuilding);
-        bool limitReached = SettlementProgression.Instance != null
-                            && SettlementProgression.Instance.IsBuildingLimitReached(CurrentBuilding);
-        bool hasResources = HasEnoughResources(CurrentBuilding);
-        bool settlerInTheWay = IsSettlerInArea(origin, footprint);
-        bool canPlace = !settlerInTheWay
-                        && unlocked
-                        && !limitReached
-                        && hasResources
-                        && map.CanPlace(origin, footprint)
-                        && HasEnoughSpacing(map, origin, footprint);
-        SetGhostValid(canPlace);
-        ColonyHud.ShowCursorHint(PlacementBonus.Calculate(
-            CurrentBuilding.buildingPrefab.GetComponentInChildren<BuildingInteractable>(), origin, footprint, ghost).Text);
+        Block block = Evaluate(map, origin, footprint);
+        SetGhostValid(block == Block.None);
+        RefreshPreview(map, origin, footprint, block);
+        ColonyHud.ShowCursorHint(overUi ? "" : hint);
 
-        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-        if (Input.GetMouseButtonDown(0) && !overUi)
+        if (Input.GetMouseButtonDown(0) && !overUi && UiGate.TryTakeLeftClick())
         {
-            if (limitReached)
+            if (block == Block.None) PlaceBuilding(map, origin, footprint);
+            else ScreenLog.Info(Describe(block));
+        }
+    }
+
+    private Block Evaluate(WorldMap map, Vector2Int origin, Vector2Int footprint)
+    {
+        SettlementProgression prog = SettlementProgression.Instance;
+        if (prog != null && prog.IsBuildingLimitReached(CurrentBuilding)) return Block.Limit;
+        if (prog != null && !prog.IsBuildingUnlocked(CurrentBuilding)) return Block.Locked;
+        if (!HasEnoughResources(CurrentBuilding)) return Block.Resources;
+        if (!map.CanPlace(origin, footprint)) return Block.Terrain;
+        if (!HasEnoughSpacing(map, origin, footprint)) return Block.Spacing;
+        return IsSettlerInArea(origin, footprint) ? Block.Settler : Block.None;
+    }
+
+    private string Describe(Block block)
+    {
+        switch (block)
+        {
+            case Block.Limit: return "Ратуша уже построена — в поселении может быть только одна.";
+            case Block.Locked: return $"Здание «{CurrentBuilding.buildingName}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.";
+            case Block.Resources: return $"Не хватает ресурсов для постройки «{CurrentBuilding.buildingName}».";
+            case Block.Terrain: return "Клетки заняты или за краем карты.";
+            case Block.Spacing: return $"Нужен свободный зазор вокруг здания: {minSpacingCells} кл.";
+            case Block.Settler: return "Здесь стоит поселенец — отведите его.";
+            default: return "";
+        }
+    }
+
+    // Подсказку и подсветку пересчитываем при смене клетки и изредка: это дорого для каждого кадра
+    private void RefreshPreview(WorldMap map, Vector2Int origin, Vector2Int footprint, Block block)
+    {
+        if (!previewDirty && origin == shownOrigin && block == shownBlock && Time.unscaledTime < nextPreviewRefresh) return;
+
+        previewDirty = false;
+        shownOrigin = origin;
+        shownBlock = block;
+        nextPreviewRefresh = Time.unscaledTime + 0.5f;
+
+        var target = CurrentBuilding.buildingPrefab.GetComponentInChildren<BuildingInteractable>();
+        string bonus = PlacementBonus.Calculate(target, origin, footprint, ghost).Text;
+        string reason = block == Block.None ? "" : $"<color=#FF7B6B>{Describe(block)}</color>";
+        hint = bonus.Length > 0 && reason.Length > 0 ? bonus + "\n" + reason : bonus + reason;
+
+        DrawCells(map, origin, footprint, block == Block.None);
+    }
+
+    private void DrawCells(WorldMap map, Vector2Int origin, Vector2Int footprint, bool valid)
+    {
+        overlay.Begin();
+        int pad = minSpacingCells;
+        for (int x = origin.x - pad; x < origin.x + footprint.x + pad; x++)
+        {
+            for (int y = origin.y - pad; y < origin.y + footprint.y + pad; y++)
             {
-                ScreenLog.Info("Ратуша уже построена — в поселении может быть только одна.");
-            }
-            else if (!unlocked)
-            {
-                ScreenLog.Info($"Здание «{CurrentBuilding.buildingName}» откроется на {CurrentBuilding.requiredTownHallLevel} уровне Ратуши.");
-            }
-            else if (!hasResources)
-            {
-                ScreenLog.Info($"Не хватает ресурсов для постройки «{CurrentBuilding.buildingName}».");
-            }
-            else if (canPlace)
-            {
-                PlaceBuilding(map, origin, footprint);
-            }
-            else if (settlerInTheWay)
-            {
-                ScreenLog.Info("Здесь стоит поселенец — отведите его.");
-            }
-            else
-            {
-                ScreenLog.Info("Здесь нельзя строить.");
+                var cell = new Vector2Int(x, y);
+                bool inside = x >= origin.x && x < origin.x + footprint.x && y >= origin.y && y < origin.y + footprint.y;
+
+                if (inside) overlay.Add(cell, valid ? validCells : invalidCells, true);
+                else if (!map.CanPlace(cell, Vector2Int.one)) overlay.Add(cell, invalidCells, false);    // мешает зазору
             }
         }
+        overlay.End();
     }
 
     // Иначе здание построится прямо на поселенце и он окажется замурован
@@ -152,7 +197,7 @@ public class PlacementSystem : MonoBehaviour
         return false;
     }
 
-    private bool HasEnoughResources(BuildingData data)
+    private static bool HasEnoughResources(BuildingData data)
     {
         if (data == null) return false;
 
@@ -178,8 +223,7 @@ public class PlacementSystem : MonoBehaviour
                                         y >= origin.y && y < origin.y + footprint.y;
                 if (isInsideBuilding) continue;
 
-                Vector2Int cell = new Vector2Int(x, y);
-                if (!map.CanPlace(cell, Vector2Int.one))
+                if (!map.CanPlace(new Vector2Int(x, y), Vector2Int.one))
                     return false;
             }
         }
@@ -192,16 +236,28 @@ public class PlacementSystem : MonoBehaviour
         if (isPlacing) return;
         isPlacing = true;
         flipped = false;
+        if (BuildingInteractionUI.Instance != null) BuildingInteractionUI.Instance.Close();
         BuildGhost();
         ShowBuildBar();
+
+        ResourceService.OnChanged += UpdateBuildBar;
+        if (SettlementProgression.Instance != null) SettlementProgression.Instance.OnProgressionChanged += UpdateBuildBar;
     }
 
     public void StopPlacing()
     {
         isPlacing = false;
+        Unsubscribe();
         ColonyHud.ShowCursorHint("");
         DestroyGhost();
+        if (overlay != null) overlay.Clear();
         if (buildModeBar != null) buildModeBar.Hide();
+    }
+
+    private void Unsubscribe()
+    {
+        ResourceService.OnChanged -= UpdateBuildBar;
+        if (SettlementProgression.Instance != null) SettlementProgression.Instance.OnProgressionChanged -= UpdateBuildBar;
     }
 
     private void CycleBuilding(int delta)
@@ -224,7 +280,7 @@ public class PlacementSystem : MonoBehaviour
         return flipped ? new Vector2Int(fp.y, fp.x) : fp;
     }
 
-    private Vector2Int GetOrigin(WorldMap map, Vector2Int footprint)
+    private Vector2Int GetOrigin(WorldMap map)
     {
         Vector3 mouseWorld = mainCamera.ScreenToWorldPoint(Input.mousePosition);
         return map.WorldToCell(mouseWorld);
@@ -258,6 +314,7 @@ public class PlacementSystem : MonoBehaviour
         building.GetComponentInChildren<BuildingInteractable>()?.Init(origin, footprint);
 
         buildingManager.RegisterPlaced(data, origin, footprint, flipped);
+        previewDirty = true;
 
         var hall = building.GetComponentInChildren<TownHallBuilding>();
         if (hall != null)
@@ -271,6 +328,7 @@ public class PlacementSystem : MonoBehaviour
     private void BuildGhost()
     {
         DestroyGhost();
+        previewDirty = true;
 
         BuildingData data = CurrentBuilding;
         if (data == null || data.buildingPrefab == null)
@@ -286,8 +344,6 @@ public class PlacementSystem : MonoBehaviour
         foreach (var rb in ghost.GetComponentsInChildren<Rigidbody2D>(true)) Destroy(rb);
         foreach (var col in ghost.GetComponentsInChildren<Collider2D>(true)) Destroy(col);
 
-        ghostRenderers.Clear();
-        ghostBaseColors.Clear();
         foreach (var sr in ghost.GetComponentsInChildren<SpriteRenderer>(true))
         {
             Color c = sr.color;
@@ -298,7 +354,6 @@ public class PlacementSystem : MonoBehaviour
             ghostBaseColors.Add(c);
         }
 
-        lastValid = null;
         ApplyFlip(ghost);
     }
 
@@ -350,10 +405,25 @@ public class PlacementSystem : MonoBehaviour
         buildModeBar.UpdateInfo(title, desc, icon);
     }
 
+    private static string Price(ResourceType type, int amount)
+    {
+        string text = $"{type.DisplayName()} {amount}";
+        return ResourceService.Get(type) >= amount ? text : $"<color=#FF7B6B>{text}</color>";
+    }
+
     private static void GetBuildingUIInfo(BuildingData data, out string title, out string desc, out Sprite icon)
     {
         title = !string.IsNullOrEmpty(data.displayName) ? data.displayName : data.buildingName;
-        desc = !string.IsNullOrEmpty(data.description) ? data.description : $"Монеты: {data.coins}  •  Дерево: {data.wood}  •  Камень: {data.stone}";
+
+        // Цена нужна всегда, даже когда у здания есть описание
+        desc = $"{Price(ResourceType.Coins, data.coins)}  •  {Price(ResourceType.Wood, data.wood)}  •  {Price(ResourceType.Stone, data.stone)}";
+
+        SettlementProgression prog = SettlementProgression.Instance;
+        if (prog != null && prog.IsBuildingLimitReached(data)) desc += "  •  <color=#FFD27D>уже построена</color>";
+        else if (prog != null && !prog.IsBuildingUnlocked(data))
+            desc += $"  •  <color=#FFD27D>с {data.requiredTownHallLevel} уровня Ратуши</color>";
+
+        if (!string.IsNullOrEmpty(data.description)) desc += "\n" + data.description;
 
         icon = data.icon;
         if (icon == null && data.buildingPrefab != null)

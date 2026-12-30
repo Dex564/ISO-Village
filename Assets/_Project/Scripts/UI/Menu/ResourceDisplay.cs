@@ -68,7 +68,7 @@ public class ResourceDisplay : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(toggleKey))
+        if (!UiGate.Blocked && Input.GetKeyDown(toggleKey))
             SetVisible(!isOpen);
     }
 
@@ -259,11 +259,11 @@ public class ResourceDisplay : MonoBehaviour
 
         float canvasWidth = rootRect.parent is RectTransform parentRt ? parentRt.rect.width : Screen.width;
         float panelWidth = Mathf.Max(minPanelWidth, rootRect.sizeDelta.x);
-        float topPanelLeftEdge = canvasWidth * 0.5f - topPanelReserveWidth * 0.5f;
+        float topPanelLeftEdge = canvasWidth * 0.5f - Mathf.Max(topPanelReserveWidth, ColonyHud.TopWidth + 20f) * 0.5f;
         float panelRightEdge = panelOffset.x + panelWidth + horizontalGap;
 
         bool overlapsTop = panelRightEdge > topPanelLeftEdge;
-        float y = overlapsTop ? -topPanelReserveHeight : panelOffset.y;
+        float y = overlapsTop ? -Mathf.Max(topPanelReserveHeight, ColonyHud.TopPanelHeight + 20f) : panelOffset.y;
         rootRect.anchoredPosition = new Vector2(panelOffset.x, y);
     }
 }

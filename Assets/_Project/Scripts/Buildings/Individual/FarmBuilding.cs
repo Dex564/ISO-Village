@@ -11,12 +11,32 @@ public class FarmBuilding : BuildingInteractable
     private float harvestProgress;
     public bool IsRipe => growProgress >= growDurationSeconds;
 
+    private static float SettlementGrowth =>
+        SettlementProgression.Instance != null ? SettlementProgression.Instance.GrowthMultiplier : 1f;
+
+    public override void Capture(PlacedBuildingData data)
+    {
+        base.Capture(data);
+        data.progress = growProgress;
+        data.progressB = harvestProgress;
+    }
+
+    public override void Restore(PlacedBuildingData data)
+    {
+        base.Restore(data);
+        growProgress = Mathf.Clamp(data.progress, 0f, growDurationSeconds);
+        harvestProgress = Mathf.Clamp(data.progressB, 0f, harvestDurationSeconds);
+    }
+
+    public override string GetStatsText() =>
+        $"Урожай: {ResourceType.Wheat.DisplayName()} ×{wheatYield}\nРост: {growDurationSeconds / TierMultiplier:0.#} с, сбор: {harvestDurationSeconds:0.#} с";
+
     private void Update()
     {
         if (!IsRipe)
         {
             growProgress = Mathf.Min(growDurationSeconds, growProgress + Time.deltaTime
-                * ColonyRules.GrowthMultiplier(ColonyLife.Season) * Bonus.Multiplier);
+                * ColonyRules.GrowthMultiplier(ColonyLife.Season) * Bonus.Multiplier * TierMultiplier * SettlementGrowth);
         }
     }
 

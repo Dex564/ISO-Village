@@ -12,6 +12,7 @@ public class ResourceNode : MonoBehaviour
     public int Remaining => remaining;
     public int InitialPool { get; private set; }
     public bool IsDepleted => remaining <= 0;
+    public bool IsBush => regrows;
 
     public Vector2Int CellPos { get; private set; }
 
@@ -23,11 +24,13 @@ public class ResourceNode : MonoBehaviour
 
     private SpriteRenderer sr;
     private Color baseColor = Color.white;
+    private bool regrows;   // куст не исчезает, а ждёт нового урожая
 
     private void Awake()
     {
         sr = GetComponentInChildren<SpriteRenderer>();
         if (sr != null) baseColor = sr.color;
+        regrows = GetComponent<BerryBush>() != null;
     }
 
     public void Init(ResourceNodeData nodeData, Vector2Int cell, int pool)
@@ -65,7 +68,19 @@ public class ResourceNode : MonoBehaviour
 
     private void Deplete()
     {
+        // Пустой куст остаётся на карте вместе с пометкой: BerryBush вернёт запас
+        if (!regrows) RemoveFromMap();
+    }
 
+    /// <summary>Выкорчевать насовсем, чтобы освободить место. Остаток ягод пропадает.</summary>
+    public void Uproot()
+    {
+        ResourceNodeSave.MarkCleared(CellPos);
+        RemoveFromMap();
+    }
+
+    private void RemoveFromMap()
+    {
         if (JobBoard.Instance != null) JobBoard.Instance.Cancel(this);
 
         WorldMap map = WorldMap.Instance;
